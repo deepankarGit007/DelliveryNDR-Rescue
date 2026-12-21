@@ -15,7 +15,7 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 | ID | Feature | Status |
 |---|---|---|
 | M1 | Discovery note | Done |
-| M2 | TMS integration: retries, rate limit, pagination, idempotent writes | Not started |
+| M2 | TMS integration: retries, rate limit, pagination, idempotent writes | Client done: 19 tests, and `scripts/live_check.py` passed on the real sandbox. The poller and saved write ledger come with M4 |
 | M3 | Conversation agent | Not started |
 | M4 | Write-back and timeline | Not started |
 | M5 | Ops console | Not started |
@@ -26,7 +26,19 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 
 ## Setup
 
-There is no application code yet. Run steps will be added with the first service. Configuration is listed in [.env.example](.env.example): copy it to `.env` and fill it in. `.env` is git-ignored.
+There is no service to run yet, only the TMS client. Needs Python 3.10 or newer.
+
+```
+cp .env.example .env          # then add your TMS_API_KEY; .env is git-ignored
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+pytest
+```
+
+From the repo root, `python scripts/live_check.py` checks the client against the real sandbox. It books one re-attempt.
+
+`scripts/probe_tms.sh` (macOS) records real sandbox responses in `tms_probe.log`, which is git-ignored.
 
 ## Test logins
 

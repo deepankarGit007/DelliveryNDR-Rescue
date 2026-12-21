@@ -62,4 +62,4 @@ Re-attempt success means delivered on the attempt the bot booked. Resolved means
 
 ## 7. Assumptions to confirm
 
-Reminder after 2 hours, between 8 am and 9 pm. Abusive chats go to the desk, not to RTO. An address fix alone does not book a new slot.
+Reminder after 2 hours, between 8 am and 9 pm. Abusive chats go to the desk, not to RTO. An address fix or prepaid switch does not book a new attempt in the TMS, so the bot then asks for a day.
