@@ -4,11 +4,12 @@ import asyncio
 import logging
 import random
 from datetime import date, datetime, timedelta
-from typing import Any, AsyncIterator, Awaitable, Callable, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Optional, TypeVar
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import httpx
+from pydantic import BaseModel, ValidationError
 
 from .errors import TMSMismatch, TMSRejected, TMSUnavailable
 from .models import NDR, NDRPage, PincodeCheck, Shipment, Slot
@@ -17,6 +18,8 @@ from .ratelimit import RateLimiter, limiter_for
 log = logging.getLogger(__name__)
 IST = ZoneInfo("Asia/Kolkata")
 MAX_DAYS_AHEAD = 3
+RETRY_4XX = {408, 425}  # the server asks for the same request again
+Model = TypeVar("Model", bound=BaseModel)
 
 
 def today_ist() -> date:
@@ -72,7 +75,7 @@ class TMSClient:
         self, status: str = "open", page: int = 1, per_page: int = 50, *, background: bool = False
     ) -> NDRPage:
         params = {"status": status, "page": page, "per_page": per_page}
-        return NDRPage.model_validate(
+        return _ndr_page(
             await self._request("GET", "/v1/ndr", "list_ndrs", params=params, background=background)
         )
 
@@ -94,16 +97,16 @@ class TMSClient:
 
     async def get_ndr(self, awb: str) -> Optional[NDR]:
         body = await self._request("GET", "/v1/ndr", "get_ndr", params={"awb": awb})
-        rows = NDRPage.model_validate(body).data
+        rows = _ndr_page(body).data
         return next((row for row in rows if row.awb == awb), None)
 
     async def get_shipment(self, awb: str) -> Shipment:
         path = f"/v1/shipments/{quote(awb, safe='')}"
-        return Shipment.model_validate(await self._request("GET", path, "get_shipment"))
+        return _parse(Shipment, await self._request("GET", path, "get_shipment"), "get_shipment")
 
     async def check_pincode(self, pincode: str) -> PincodeCheck:
         path = f"/v1/pincodes/{quote(pincode, safe='')}"
-        return PincodeCheck.model_validate(await self._request("GET", path, "check_pincode"))
+        return _parse(PincodeCheck, await self._request("GET", path, "check_pincode"), "check_pincode")
 
     # --- writes ---
 
@@ -152,9 +155,8 @@ class TMSClient:
             raise ValueError("idempotency_key is required for every write")
         path = f"/v1/shipments/{quote(awb, safe='')}/{action}"
         headers = {"Idempotency-Key": key}
-        return Shipment.model_validate(
-            await self._request("POST", path, action, json=body, headers=headers)
-        )
+        reply = await self._request("POST", path, action, json=body, headers=headers)
+        return _parse(Shipment, reply, action)
 
     # --- transport ---
 
@@ -167,7 +169,7 @@ class TMSClient:
             await self._limiter.acquire(background)
             try:
                 response = await self._http.request(method, path, **kwargs)
-            except httpx.TransportError as exc:
+            except httpx.RequestError as exc:
                 problem = type(exc).__name__
             else:
                 if response.status_code == 429:
@@ -177,7 +179,7 @@ class TMSClient:
                     self._limiter.pause(_retry_after(response))
                     log.warning("tms %s rate limited", name)
                     continue
-                if 400 <= response.status_code < 500:
+                if 400 <= response.status_code < 500 and response.status_code not in RETRY_4XX:
                     raise TMSRejected(response.status_code, _json_or_none(response))
                 body = _json_or_none(response)
                 if response.is_success and isinstance(body, dict):
@@ -190,6 +192,26 @@ class TMSClient:
                 raise TMSUnavailable(f"{name}: failed {failures} times, last: {problem}")
             ceiling = min(8.0, 0.5 * 2 ** (failures - 1))
             await self._sleep(random.uniform(ceiling / 2, ceiling))
+
+
+def _parse(model: type[Model], body: dict[str, Any], name: str) -> Model:
+    try:
+        return model.model_validate(body)
+    except ValidationError:
+        # "from None" because the original error quotes customer data.
+        raise TMSUnavailable(f"{name}: reply has an unexpected shape") from None
+
+
+def _ndr_page(body: dict[str, Any]) -> NDRPage:
+    """One unreadable NDR must not hide the rest of the feed."""
+    rows = []
+    for row in body.get("data") or []:
+        try:
+            rows.append(NDR.model_validate(row))
+        except ValidationError:
+            ndr_id = row.get("ndr_id") if isinstance(row, dict) else None
+            log.error("tms skipped unreadable NDR %s", ndr_id)
+    return _parse(NDRPage, {**body, "data": rows}, "list_ndrs")
 
 
 def _confirm(ok: bool, action: str) -> None:

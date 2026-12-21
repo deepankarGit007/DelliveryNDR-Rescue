@@ -1,6 +1,7 @@
 """In-memory TMS that fails on request. Replies copy the shapes the sandbox returned."""
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 from collections import deque
@@ -31,6 +32,7 @@ class FakeTMS(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        await asyncio.sleep(0)  # let other tasks run, as a real network call does
         fault = self.faults.popleft() if self.faults else None
         if fault == "500":
             return httpx.Response(500, json={"error": "random"})

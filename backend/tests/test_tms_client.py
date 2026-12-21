@@ -2,6 +2,7 @@ import asyncio
 import logging
 from datetime import date
 
+import httpx
 import pytest
 
 from app.tms import (RateLimiter, TMSClient, TMSMismatch, TMSRejected, TMSUnavailable,
@@ -123,6 +124,40 @@ def test_reads_every_page_despite_failures():
 
     ids = asyncio.run(collect())
     assert ids == [f"NDR{i}" for i in range(120)]
+
+
+def test_unreadable_ndr_does_not_hide_the_others(caplog):
+    tms = FakeTMS(ndr_count=3)
+    del tms.ndrs[1]["address"]
+
+    async def collect():
+        return [n.ndr_id async for n in make(tms).iter_ndrs()]
+
+    assert asyncio.run(collect()) == ["NDR0", "NDR2"]
+    assert "skipped unreadable NDR NDR1" in caplog.text
+
+
+def test_unexpected_reply_to_a_write_leaks_nothing():
+    class Odd(FakeTMS):
+        def _handle(self, request):
+            return {**super()._handle(request), "status": None}
+
+    with pytest.raises(TMSUnavailable) as err:
+        asyncio.run(book(make(Odd())))
+    assert "Test Road" not in str(err.value) and err.value.__suppress_context__
+
+
+def test_garbled_reply_and_408_are_retried():
+    class Garbled(FakeTMS):
+        async def handle_async_request(self, request):
+            response = await super().handle_async_request(request)
+            if len(self.requests) == 1:
+                raise httpx.DecodingError("cut off")
+            return httpx.Response(408) if len(self.requests) == 2 else response
+
+    tms = Garbled()
+    asyncio.run(book(make(tms)))
+    assert (len(tms.requests), len(tms.applied)) == (3, 1)
 
 
 def test_get_ndr_by_awb():
