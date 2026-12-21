@@ -78,6 +78,7 @@ class FakeTMS(httpx.AsyncBaseTransport):
             state["address"] = body
         elif action == "payment-mode":
             state["payment_mode"] = "PREPAID_PENDING"
+            state["payment_link"] = f"https://pay.test/{awb}"
         elif action == "rto":
             state["status"] = "RTO_CONFIRMED"
         elif action == "opt-out":
