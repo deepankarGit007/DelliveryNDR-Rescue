@@ -15,7 +15,7 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 | ID | Feature | Status |
 |---|---|---|
 | M1 | Discovery note | Done |
-| M2 | TMS integration: retries, rate limit, pagination, idempotent writes | Client done: 19 tests, and `scripts/live_check.py` passed on the real sandbox. The poller and saved write ledger come with M4 |
+| M2 | TMS integration: retries, rate limit, pagination, idempotent writes | Built and tested: client and write ledger (31 tests), plus `scripts/live_check.py` for the real sandbox. The poller that starts conversations comes with M3 |
 | M3 | Conversation agent | Not started |
 | M4 | Write-back and timeline | Not started |
 | M5 | Ops console | Not started |
@@ -36,7 +36,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-From the repo root, `python scripts/live_check.py` checks the client against the real sandbox. It books one re-attempt.
+From the repo root, `python scripts/live_check.py` checks the client against the real sandbox. It creates one test NDR and books it.
 
 `scripts/probe_tms.sh` (macOS) records real sandbox responses in `tms_probe.log`, which is git-ignored.
 

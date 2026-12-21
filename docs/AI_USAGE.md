@@ -6,3 +6,4 @@ What AI tools did on this project and how the output was checked. Newest entries
 |---|---|---|---|
 | 2026-12-22 | Claude | Explained the brief; drafted `docs/discovery.md` from the client brief, kick-off transcript and pilot data | Reason-code shares counted by script from the 2,000 events; page length checked by rendering to A4 |
 | 2026-12-22 | Claude | Drafted the repo skeleton: README, ARCHITECTURE, `.gitignore`, `.env.example` | To be filled in after review |
+| 2026-12-22 | Claude | Wrote the TMS client, write ledger, their tests and the sandbox scripts (M2) | 31 automated tests, including deliberately broken code to see that they fail; `scripts/live_check.py` against the real sandbox |
