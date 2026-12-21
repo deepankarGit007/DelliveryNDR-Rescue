@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the TMS client (`backend/app/tms`) and write ledger (`backend/app/ledger.py`) are built. The rest is design; this file is updated as each part lands.
+Status: the TMS client, write ledger, conversation agent (`backend/app/agent`) and eval endpoints are built. The poller, web chat, ops console and LLM fallback are still design.
 
 ## Diagram
 
@@ -22,12 +22,10 @@ flowchart LR
 
 | Table | Holds |
 |---|---|
-| `shipments` | AWB, NDR id, brand, reason code, customer and address, attempt time, TMS tenant |
-| `conversations` | Shipment, state, language, pending outcome, owner (bot or human), reminder sent, timestamps |
+| `conversations` | NDR data, state, language, the customer's choices so far, status |
 | `messages` | Conversation, sender (customer, bot, agent), text, time |
-| `timeline_events` | Shipment, event type, details, time; append-only |
-| `write_ledger` | Intended TMS action, payload, idempotency key, status, attempts, last error |
-| `opt_outs` | Customers who must never be messaged again |
+| `timeline_events` | Shipment, event, details, time; append-only |
+| `write_ledger` | Intended TMS action, payload, idempotency key, status, last error |
 
 ## Decisions and trade-offs
 
@@ -40,3 +38,6 @@ flowchart LR
 7. **Address and prepaid changes are followed by a slot.** Neither one books a re-attempt in the TMS; the shipment stays in NDR. So the agent saves the change, then asks for a day.
 8. **Our database decides who gets contacted, not the open list.** Address changes, prepaid switches and opt-outs leave the NDR open in the TMS feed. The poller therefore skips NDRs it has already handled and customers who opted out.
 9. **Dates in IST.** "Tomorrow" is worked out from the current date in Asia/Kolkata, not the server's clock zone.
+10. **Fixed replies.** Everything the bot says is written in `replies.py`, so it cannot invent a promise. Less natural than free text, but safe in all four languages.
+11. **One read-back, then write.** The bot repeats the choice and writes only after a yes. Repeating "I never ordered this" counts as a yes to the return, because the client said not to argue.
+12. **Opt-out is per shipment for now.** Sandbox NDRs share phone numbers, so blocking by phone would silence other test customers. A real rollout must block by phone.

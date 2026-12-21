@@ -16,17 +16,17 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 |---|---|---|
 | M1 | Discovery note | Done |
 | M2 | TMS integration: retries, rate limit, pagination, idempotent writes | Built and tested: client and write ledger (31 tests), plus `scripts/live_check.py` for the real sandbox. The poller that starts conversations comes with M3 |
-| M3 | Conversation agent | Not started |
-| M4 | Write-back and timeline | Not started |
+| M3 | Conversation agent | In progress: rules in 4 languages, conversation flow and eval endpoints work. Next: AI fallback, automatic reminders, web chat |
+| M4 | Write-back and timeline | In progress: all write-backs work and events are recorded; no screen for them yet |
 | M5 | Ops console | Not started |
 | M6 | Safety: PII masking, no promises, STOP | Not started |
-| G1 | Eval harness and cost per rescue | Not started |
+| G1 | Eval harness and cost per rescue | In progress: 300 of 300 samples pass; cost per rescue not measured yet |
 | G2 | Per-brand config | Not started |
 | Bonus | Pincode serviceability check, Hindi and Tamil script, voice call | Not started |
 
 ## Setup
 
-There is no service to run yet, only the TMS client. Needs Python 3.10 or newer.
+Needs Python 3.10 or newer.
 
 ```
 cp .env.example .env          # then add your TMS_API_KEY; .env is git-ignored
@@ -34,9 +34,13 @@ cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest
+python -m evals.run            # score the 300 sample conversations
+uvicorn app.main:app           # http://127.0.0.1:8000/health
 ```
 
-From the repo root, `python scripts/live_check.py` checks the client against the real sandbox. It creates one test NDR and books it.
+Run one worker only; see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+From the repo root, `python scripts/live_check.py` checks the client against the real sandbox. It creates one test NDR and books it. `python scripts/live_chat.py` plays six conversations there.
 
 `scripts/probe_tms.sh` (macOS) records real sandbox responses in `tms_probe.log`, which is git-ignored.
 
@@ -46,7 +50,7 @@ Added when the ops console is deployed.
 
 ## Test hooks
 
-Planned, enabled with `EVAL_HOOKS_ENABLED=true`:
+Enabled with `EVAL_HOOKS_ENABLED=true`:
 
 - `POST /api/eval/conversations` with `{"awb", "tms_api_key"}` returns `{"conversation_id", "messages": [{"text"}]}`
 - `POST /api/eval/conversations/{id}/messages` with `{"text"}` returns `{"messages": [{"text"}]}` after any TMS write-back has finished
