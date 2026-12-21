@@ -8,10 +8,12 @@ from __future__ import annotations
 import asyncio
 import re
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Callable, Optional
 
 from ..ledger import WriteLedger
+from ..llm import LLM
+from ..privacy import mask
 from ..store import Conversation, Store
 from ..tms import NDR, TMSClient, TMSMismatch, TMSRejected, TMSUnavailable
 from ..tms.client import IST
@@ -36,8 +38,8 @@ def first_language(ndr: NDR) -> str:
 
 class Agent:
     def __init__(self, store: Store, ledger: WriteLedger,
-                 now: Callable[[], datetime] = lambda: datetime.now(IST)):
-        self.store, self.ledger, self.now = store, ledger, now
+                 now: Callable[[], datetime] = lambda: datetime.now(IST), llm: Optional[LLM] = None):
+        self.store, self.ledger, self.now, self.llm = store, ledger, now, llm
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     # --- entry points; each returns the texts to send ---
@@ -67,6 +69,8 @@ class Agent:
                 return []
             u = understand(text[:1000], self.now().date(), c.ndr["address"]["city"], c.asked)
             c.language = u.language or c.language
+            if self.llm and self._puzzling(c, u, text):
+                await self._ask_llm(c, u, text)
             return self._send(c, await self._handle(c, u, text, tms))
 
     async def remind(self, conversation_id: str) -> list[str]:
@@ -83,19 +87,49 @@ class Agent:
             question = self._read_back(c) if c.confirming else self._opening(c)
             return self._send(c, [self._say(c, "reminder", brand=c.ndr["brand"]) + " " + question], "REMINDER_SENT")
 
+    # --- the AI fallback ---
+
+    @staticmethod
+    def _puzzling(c: Conversation, u: Understanding, text: str) -> bool:
+        """The rules found nothing, or only a stray "no" or "ok" in a longer sentence."""
+        if u.clear or c.status in ("closed", "handoff"):
+            return False
+        return len(text.split()) > 3 if (u.yes or u.no) else len(text.strip()) > 1
+
+    async def _ask_llm(self, c: Conversation, u: Understanding, text: str) -> None:
+        """Adds the model's guess to `u`. The message is masked first."""
+        asked = ("whether what the bot read back is correct" if c.confirming
+                 else c.asked or f"what to do about the failed delivery ({c.ndr['reason_code']})")
+        today = self.now().date()
+        guess, usage = await self.llm.guess(mask(text[:500], c.ndr), asked, today)
+        if usage:
+            self.store.add_llm_call(c.id, usage.prompt_tokens, usage.completion_tokens, usage.rupees)
+        if guess is None or guess.meaning == "unclear":
+            return
+        u.guessed, u.yes, u.no = True, guess.meaning == "agrees", guess.meaning == "disagrees"
+        u.stop, u.abuse = guess.meaning == "stop_messages", guess.meaning == "abuse"
+        u.money, u.human = guess.meaning == "discount_or_refund", guess.meaning == "wants_human"
+        u.refuse, u.prepaid = guess.meaning == "return_order", guess.meaning == "pay_online"
+        u.wants, u.received = guess.meaning == "wants_delivery", guess.meaning == "already_received"
+        u.address_wrong = guess.meaning == "address_wrong"
+        if guess.meaning in ("reschedule", "wants_delivery", "pay_online"):
+            u.day = today + timedelta(days=guess.day_offset) if guess.day_offset >= 0 else None
+            u.slot = None if guess.slot == "none" else guess.slot
+            u.wants = u.wants or not u.has_choice
+
     # --- deciding ---
 
     async def _handle(self, c: Conversation, u: Understanding, text: str, tms: TMSClient) -> list[str]:
         if u.stop:
             return await self._opt_out(c, tms)
 
-        new_choice = u.refuse or u.prepaid or u.day or u.slot or u.address
+        new_choice = u.has_choice
         if c.status in ("closed", "handoff") and not new_choice:
             return []  # said goodbye, or the desk has it
         if u.received:
             return self._hand_off(c, "says it was delivered", self._say(c, "handoff"))
 
-        if c.confirming:
+        if c.confirming and not u.guessed:  # only the customer's own clear yes may write
             # "I never ordered it" again, after we asked: they insist, so do not ask a third time.
             insists = u.refuse and "rto" in c.draft
             if insists or (u.yes and not self._changes(c, u)):
@@ -122,6 +156,12 @@ class Agent:
         if u.human:
             return self._hand_off(c, "asked for a person", self._say(c, "handoff"))
 
+        if u.address_wrong:
+            c.draft, c.confirming, c.asked = {}, False, "address"
+            return [self._say(c, "open_ADDRESS_ISSUE" if c.ndr["reason_code"] == "ADDRESS_ISSUE" else "ask_address")]
+
+        if c.confirming and u.guessed and u.yes:
+            return [self._read_back(c)]
         if c.confirming and u.no:
             c.confirming = False
             was_rto = c.draft.pop("rto", None)

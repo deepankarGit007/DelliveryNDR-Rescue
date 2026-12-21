@@ -104,6 +104,12 @@ TEXT = {
         "hi": "पिनकोड {pincode} पर हम डिलीवरी नहीं करते। कृपया जाँच लें, या दूसरा पता भेजिए।",
         "ta": "பின்கோடு {pincode}-க்கு நாங்கள் டெலிவரி செய்வதில்லை. சரிபார்க்கவும், அல்லது வேறு முகவரி அனுப்புங்கள்.",
     },
+    "ask_address": {
+        "en": "Please send your correct address: house number and street, a landmark and the 6-digit pincode.",
+        "hinglish": "Apna sahi address bhej dijiye: ghar ka number aur gali, ek landmark aur 6 digit ka pincode.",
+        "hi": "कृपया अपना सही पता भेजिए: मकान नंबर और गली, एक लैंडमार्क और 6 अंकों का पिनकोड।",
+        "ta": "உங்கள் சரியான முகவரியை அனுப்புங்கள்: வீட்டு எண் மற்றும் தெரு, ஒரு அடையாள இடம், 6 இலக்க பின்கோடு.",
+    },
     "ask_line1": {
         "en": "Please send your house number and street.", "hinglish": "Ghar ka number aur gali bhej dijiye.",
         "hi": "कृपया मकान नंबर और गली भेजिए।", "ta": "வீட்டு எண் மற்றும் தெருவை அனுப்புங்கள்.",

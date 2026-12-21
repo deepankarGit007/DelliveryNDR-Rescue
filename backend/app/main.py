@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from .agent.flow import Agent
 from .config import Settings, load_settings
 from .ledger import WriteLedger
+from .llm import LLM
 from .store import Store
 from .tms import TMSClient, TMSRejected, TMSUnavailable
 
@@ -25,7 +26,10 @@ class MessageRequest(BaseModel):
 def create_app(settings: Optional[Settings] = None, agent: Optional[Agent] = None,
                make_tms: Optional[Callable[[str], TMSClient]] = None) -> FastAPI:
     settings = settings or load_settings()
-    agent = agent or Agent(Store(settings.database_path), WriteLedger(settings.database_path))
+    if agent is None:
+        # Without a key the bot still works, on rules alone.
+        llm = LLM(settings.llm_api_key, settings.llm_model, settings.llm_base_url) if settings.llm_api_key else None
+        agent = Agent(Store(settings.database_path), WriteLedger(settings.database_path), llm=llm)
     make_tms = make_tms or (lambda key: TMSClient(settings.tms_base_url, key))
     clients: dict[str, TMSClient] = {}
 
@@ -34,6 +38,8 @@ def create_app(settings: Optional[Settings] = None, agent: Optional[Agent] = Non
         yield
         for client in clients.values():
             await client.aclose()
+        if agent.llm:
+            await agent.llm.aclose()
 
     app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
 

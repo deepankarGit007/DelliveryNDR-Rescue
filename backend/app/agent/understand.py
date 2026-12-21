@@ -37,7 +37,8 @@ def words(latin: str = "", hindi: str = "", tamil: str = "") -> re.Pattern:
 NOT = r"(?:nahi|nahin|nai|nhi|mat)"
 
 STOP = words(
-    r"unsubscribe|opt[ -]?out|stop (?:it|this|messag\w*|text\w*|send\w*|contact\w*|bhejna|karo)"
+    r"unsubscribe|opt[ -]?out|(?:remove|delete) (?:my|this) (?:number|no|contact)|number (?:hata|delete|remove)\w*|"
+    r"stop (?:it|this|messag\w*|text\w*|send\w*|contact\w*|bhejna|karo)"
     r"|(?:do not|don't|dont|never) (?:message|text|contact|msg|whatsapp)(?: me)?"
     r"|(?:message|msg|messages|sms)\w* (?:karna |bhejna )?(?:mat (?:karo|bhejo|karna|bhejna)|band kar\w*)"
     r"|(?:mat bhejo|band karo) (?:message|msg|messages)",
@@ -100,6 +101,11 @@ HUMAN = words(
     r"(?:talk|speak|connect)(?: me)? (?:to|with) \w+(?: \w+)?|(?:human|real person|customer care|call me|executive|supervisor|manager)"
     r"|(?:kisi se|insaan se) baat|call (?:karo|kijiye|kar do)|baat (?:karni|karao|karwao)",
     "(?:किसी|इंसान|मैनेजर) से बात|कॉल (?:करो|कीजिए|करें)|बात (?:करनी|कराओ|कराइए)|कस्टमर केयर", "மேனேஜர்|கால் பண்ண|அழைக்க|பேச வேண்டும்|பேசணும்")
+ADDRESS_WRONG = words(
+    r"(?:address|location|pata|pin ?code)(?: \w+){0,2} (?:wrong|incorrect|incomplete|old|galat|purana|badal\w*|change\w*)|(?:wrong|old|new|different|change|galat|naya) (?:address|location|pata|pin ?code)"
+    r"|(?:shifted|moved)(?: (?:to|out|house|home|from))+|(?:ghar|house|home) (?:shift|badal|change)\w*|address thappu",
+    "(?:पता|एड्रेस|पिनकोड)(?: \\S+){0,2} (?:गलत|पुराना|बदल\\S*)|(?:गलत|नया) (?:पता|एड्रेस|पिनकोड)|घर (?:बदल|शिफ्ट)\\S*",
+    "(?:முகவரி|அட்ரஸ்|பின்கோடு)\\S* (?:தவறு|தப்பு|மாறி|மாற்ற)|(?:தவறான|புதிய) (?:முகவரி|அட்ரஸ்)|வீடு மாறி")
 RECEIVED = words(
     r"(?:already|have|had) (?:received|got)|got (?:it|the (?:parcel|order)) already|(?:delivery|parcel|order|saman) (?:to |toh )?(?:mil|ho) (?:gaya|gayi|chuka)",
     "(?:पार्सल|ऑर्डर|सामान|डिलीवरी) (?:तो )?(?:मिल|हो) (?:गया|गई|चुका)", "ஏற்கனவே (?:கிடைத்த|வந்த|வாங்கி)|கிடைத்துவிட்டது")
@@ -151,9 +157,9 @@ CLOCK = re.compile(
     r"\b(\d{1,2})(?:[:.]\d\d)?\s*(am|pm)?\s*(?:(?:-|–|to|and|se|से)\s*(\d{1,2})(?:[:.]\d\d)?\s*)?(am\b|pm\b|a\.m|p\.m|baje|बजे|மணி|o'?clock)")
 ANY_TIME = words(r"any ?time|any slot|kabhi bhi|kisi bhi (?:time|samay|waqt)|koi bhi (?:time|slot)|whole day|all day|poora din|eppo venalum",
                  "कभी भी|किसी भी (?:समय|वक्त|टाइम)|पूरा दिन", "எப்போது வேண்டுமானாலும்|எப்ப வேணும்னாலும்|எந்த நேரமும்")
-GREETING = re.compile(r"\bgood (?:morning|afternoon|evening|night)\b|गुड (?:मॉर्निंग|इवनिंग)|(?:காலை|மாலை|மதிய) வணக்கம்")
+GREETING = re.compile(r"\b(?:christmas|new year'?s?) eve\b|\bgood (?:morning|afternoon|evening|night)\b|गुड (?:मॉर्निंग|इवनिंग)|(?:காலை|மாலை|மதிய) வணக்கம்")
 CLAUSE = re.compile(norm(r"[,.;!?।\n]+|\b(?:but|lekin|magar|because|kyunki|kyuki|so|isliye)\b|लेकिन|क्योंकि|इसलिए"))
-PAST = words(r"tha|thi|was|were|wasn't|weren't|didn't|came|aaya|aaye|aya|gaya|gaye|had", "था|थी|थे|आया|आए|गया", "வந்த|இருந்த|போயிருந்த")
+PAST = words(r"tha|thi|was|were|wasn't|weren't|didn't|came|aaya|aaye|aya|gaya|gaye|had", "था|थी|थे|आया|आए|गया", "வந்த(?!ால்)|இருந்த|போயிருந்த")
 REQUEST = words(
     r"bhej\w*|aa ?ja\w*|aana|aao|aaiye|aa sakt\w*|de do|de dena|dedo|deliver\w*|come|send|please|pls|la do|karo|kar do|kijiye|try|works?|okay?|theek|chalega|vaanga|vaa|anupp\w*",
     "भेज\\S*|आ जा\\S*|आना|आओ|आइए|आइएगा|दे (?:दो|दीजिए|देना)|लाइए|कर (?:दो|दीजिए)|ठीक|चलेगा", "வாருங்கள்|வாங்க|அனுப்ப|கொண்டு|கொடு|தாருங்கள்")
@@ -186,11 +192,22 @@ class Understanding:
     not_ordered: bool = False
     prepaid: bool = False
     wants: bool = False
+    address_wrong: bool = False
     human: bool = False
     received: bool = False
     yes: bool = False
     no: bool = False
     thanks: bool = False
+    guessed: bool = False           # by the AI model, so it needs a yes from the customer
+
+    @property
+    def has_choice(self) -> bool:
+        return bool(self.refuse or self.prepaid or self.day or self.slot or self.address)
+
+    @property
+    def clear(self) -> bool:
+        return bool(self.has_choice or self.stop or self.abuse or self.money or self.wants or self.address_wrong
+                    or self.human or self.received or self.thanks)
 
 
 def understand(text: str, today: date, city: str = "", expect: str = "") -> Understanding:
@@ -214,6 +231,7 @@ def understand(text: str, today: date, city: str = "", expect: str = "") -> Unde
     u.not_ordered = u.refuse and bool(NOT_ORDERED.search(kept))
     u.prepaid = bool(PREPAID.search(plain)) and not NOT_PREPAID.search(plain) and not u.refuse
     u.wants = not u.refuse and (bool(WANTS.search(kept)) or kept != plain)
+    u.address_wrong = not u.address and bool(ADDRESS_WRONG.search(plain))
     u.human, u.received = bool(HUMAN.search(plain)), bool(RECEIVED.search(plain))
     said = NOT_NO.sub(" ", plain)
     u.no = bool(NO.search(said))

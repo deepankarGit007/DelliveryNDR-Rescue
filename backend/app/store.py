@@ -33,6 +33,14 @@ CREATE TABLE IF NOT EXISTS timeline_events (
     detail TEXT NOT NULL DEFAULT '',
     at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id INTEGER PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    prompt_tokens INTEGER NOT NULL,
+    completion_tokens INTEGER NOT NULL,
+    rupees REAL NOT NULL,
+    at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS timeline_awb ON timeline_events (awb);
 """
 
@@ -87,6 +95,16 @@ class Store:
     def messages(self, conversation_id: str) -> list[dict[str, Any]]:
         return [dict(r) for r in self._db.execute(
             "SELECT sender, text, at FROM messages WHERE conversation_id = ? ORDER BY id", (conversation_id,))]
+
+    def add_llm_call(self, conversation_id: str, prompt_tokens: int, completion_tokens: int, rupees: float) -> None:
+        self._db.execute(
+            "INSERT INTO llm_calls (conversation_id, prompt_tokens, completion_tokens, rupees, at) VALUES (?, ?, ?, ?, ?)",
+            (conversation_id, prompt_tokens, completion_tokens, rupees, _now()))
+
+    def llm_cost(self) -> tuple[int, float]:
+        """Number of AI calls and what they cost in rupees."""
+        row = self._db.execute("SELECT COUNT(*) AS calls, COALESCE(SUM(rupees), 0) AS cost FROM llm_calls").fetchone()
+        return row["calls"], row["cost"]
 
     def add_event(self, awb: str, event: str, detail: str = "") -> None:
         self._db.execute("INSERT INTO timeline_events (awb, event, detail, at) VALUES (?, ?, ?, ?)",
