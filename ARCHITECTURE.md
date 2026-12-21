@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the TMS client, write ledger, conversation agent (`backend/app/agent`) and eval endpoints are built. The poller, web chat, ops console and LLM fallback are still design.
+Status: the TMS client, write ledger, conversation agent (`backend/app/agent`), LLM fallback (`backend/app/llm.py`) and eval endpoints are built. The poller, web chat and ops console are still design.
 
 ## Diagram
 
@@ -25,6 +25,7 @@ flowchart LR
 | `conversations` | NDR data, state, language, the customer's choices so far, status |
 | `messages` | Conversation, sender (customer, bot, agent), text, time |
 | `timeline_events` | Shipment, event, details, time; append-only |
+| `llm_calls` | Conversation, tokens, cost in rupees |
 | `write_ledger` | Intended TMS action, payload, idempotency key, status, last error |
 
 ## Decisions and trade-offs
@@ -41,3 +42,5 @@ flowchart LR
 10. **Fixed replies.** Everything the bot says is written in `replies.py`, so it cannot invent a promise. Less natural than free text, but safe in all four languages.
 11. **One read-back, then write.** The bot repeats the choice and writes only after a yes. Repeating "I never ordered this" counts as a yes to the return, because the client said not to argue.
 12. **Opt-out is per shipment for now.** Sandbox NDRs share phone numbers, so blocking by phone would silence other test customers. A real rollout must block by phone.
+13. **The LLM only labels.** It sees one masked message and picks a meaning from a fixed list. Its guess is read back, and only the customer's own clear yes writes to the TMS. The exception is a guessed "stop", which is obeyed at once. If the model is slow or down, the bot asks again instead.
+14. **Masking is best effort.** Known details, phone numbers, long numbers, emails, UPI ids, stated names and places are replaced. A number spelled out in words would get through.

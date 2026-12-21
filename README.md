@@ -16,10 +16,10 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 |---|---|---|
 | M1 | Discovery note | Done |
 | M2 | TMS integration: retries, rate limit, pagination, idempotent writes | Built and tested: client and write ledger (31 tests), plus `scripts/live_check.py` for the real sandbox. The poller that starts conversations comes with M3 |
-| M3 | Conversation agent | In progress: rules in 4 languages, conversation flow and eval endpoints work. Next: AI fallback, automatic reminders, web chat |
+| M3 | Conversation agent | In progress: rules in 4 languages, conversation flow, eval endpoints and AI fallback are built. Next: automatic reminders, web chat |
 | M4 | Write-back and timeline | In progress: all write-backs work and events are recorded; no screen for them yet |
 | M5 | Ops console | Not started |
-| M6 | Safety: PII masking, no promises, STOP | Not started |
+| M6 | Safety: PII masking, no promises, STOP | In progress: masking before AI calls, fixed replies and STOP work; needs a full review at the end |
 | G1 | Eval harness and cost per rescue | In progress: 300 of 300 samples pass; cost per rescue not measured yet |
 | G2 | Per-brand config | Not started |
 | Bonus | Pincode serviceability check, Hindi and Tamil script, voice call | Not started |
@@ -40,7 +40,7 @@ uvicorn app.main:app           # http://127.0.0.1:8000/health
 
 Run one worker only; see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-From the repo root, `python scripts/live_check.py` checks the client against the real sandbox. It creates one test NDR and books it. `python scripts/live_chat.py` plays six conversations there.
+From the repo root, `python scripts/live_check.py` checks the client against the real sandbox. It creates one test NDR and books it. `python scripts/live_chat.py` plays six conversations there, and `python scripts/live_llm.py` checks the AI model.
 
 `scripts/probe_tms.sh` (macOS) records real sandbox responses in `tms_probe.log`, which is git-ignored.
 
