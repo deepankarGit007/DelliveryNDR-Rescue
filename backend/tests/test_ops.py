@@ -6,10 +6,12 @@ from fastapi.testclient import TestClient
 
 from app.agent.flow import Agent
 from app.config import Settings
+from app.connections import Connections
 from app.ledger import WriteLedger
 from app.main import create_app
 from app.store import Store
 from app.tms import RateLimiter, TMSClient
+from app.worker import Worker
 from fake_tms import FakeTMS
 from test_flow import NOW, THU, WED
 
@@ -279,3 +281,73 @@ def test_the_bot_books_the_day_after_the_desk_sent_the_link():
     d.customer(cid, "tomorrow evening")
     d.customer(cid, "yes")
     assert d.see(cid)["outcome"] == "reattempt"
+
+
+# --- after a TMS outage ---
+
+def finish(d):
+    worker = Worker(d.agent, Connections(lambda key: TMSClient(
+        "https://tms.test", key, transport=d.tms, today=lambda: NOW.date(), sleep=no_wait,
+        limiter=RateLimiter(sleep=no_wait, limit=10_000)), "own"))
+    asyncio.run(worker.finish_writes())
+
+
+def test_a_stop_saved_late_is_not_a_rescue():
+    d = Desk()
+    cid = d.chat("hello")
+    d.tms.faults.extend(["500"] * 6)
+    d.customer(cid, "STOP")
+    before = len(d.see(cid)["messages"])
+    finish(d)
+    m = d.listing()["metrics"]
+    assert d.tms.applied[0][0].endswith("opt-out") and (m["resolved"], m["rescued"]) == (0, 0)
+    assert d.see(cid)["state"] == "opted_out" and len(d.see(cid)["messages"]) == before
+
+
+def test_the_customer_is_told_when_a_booking_is_saved_late():
+    d = Desk()
+    cid = d.chat("tomorrow evening")
+    d.tms.faults.extend(["500"] * 6)
+    d.customer(cid, "yes")
+    finish(d)
+    finish(d)
+    view = d.see(cid)
+    assert len(d.tms.applied) == 1 and view["state"] == "resolved" and view["outcome"] == "reattempt"
+    assert [m["text"].startswith("Done.") for m in view["messages"][-2:]] == [False, True]
+    d.customer(cid, "where is my order")
+    assert "booked for" in d.see(cid)["messages"][-1]["text"]
+
+
+def test_a_late_payment_change_does_not_lose_the_chosen_day():
+    d = Desk()
+    cid = d.chat("i will pay online, come tomorrow evening", reason="COD_NOT_READY")
+    d.tms.faults.extend(["500"] * 6)
+    d.customer(cid, "yes")
+    assert d.tms.applied == []
+    finish(d)
+    last = d.see(cid)["messages"][-1]["text"]
+    assert [p.rsplit("/", 1)[1] for p, _ in d.tms.applied] == ["payment-mode", "reattempt"]
+    assert "https://pay.test/" in last and "booked" in last
+
+
+def test_a_late_write_stays_silent_while_the_desk_has_the_chat():
+    d = Desk()
+    cid = d.chat("tomorrow evening")
+    d.tms.faults.extend(["500"] * 6)
+    d.customer(cid, "yes")
+    d.take(cid)
+    before = len(d.see(cid)["messages"])
+    finish(d)
+    view = d.see(cid)
+    assert len(view["messages"]) == before and view["mine"] and view["outcome"] == "reattempt"
+
+
+def test_one_reminder_ever_even_after_the_desk_hands_back():
+    d = Desk()
+    cid = d.chat()
+    asyncio.run(d.agent.remind(cid))
+    d.take(cid)
+    d.do(f"conversations/{cid}/handback")
+    asyncio.run(d.agent.remind(cid))
+    view = d.see(cid)
+    assert [e["event"] for e in view["timeline"]].count("REMINDER_SENT") == 1 and view["state"] == "handoff"

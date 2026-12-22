@@ -19,7 +19,7 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 | M3 | Conversation agent | Done: rules in 4 languages, AI fallback, one reminder, web chat page, eval endpoints |
 | M4 | Write-back and timeline | Done: all five write-backs, and a timeline for each shipment in the ops console |
 | M5 | Ops console | Done: live list with filters, conversation view, takeover, desk changes, metrics |
-| M6 | Safety: PII masking, no promises, STOP | In progress: masking before AI calls, fixed replies and STOP work; needs a full review at the end |
+| M6 | Safety: PII masking, no promises, STOP | Done: personal details are masked before AI calls and kept out of logs, replies are fixed texts, STOP is obeyed at once |
 | G1 | Eval harness and cost per rescue | Done: 300 of 300 samples pass; the console shows AI cost per rescue (WhatsApp fees not included) |
 | G2 | Per-brand config | Not started |
 | Bonus | Pincode serviceability check | Done, live |

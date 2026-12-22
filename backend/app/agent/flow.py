@@ -113,8 +113,13 @@ class Agent:
             except (TMSRejected, TMSMismatch, ValueError):
                 self.store.add_event(awb, "TMS_REFUSED", "saved choice could not be applied; the desk must act")
                 return
+            if actions and c.draft and c.status == "handoff" and not c.agent:
+                # We told the customer it was not saved yet. Save the rest of the choice and tell them.
+                self._send(c, await self._write(c, tms))
+                return
             for action in actions:
                 self.store.add_event(awb, "TMS_" + action.upper(), "saved after a retry")
+            actions = [a for a in actions if a != "opt_out"]  # not a result for the parcel
             c.done += actions
             c.resolved_at = c.resolved_at or (self.store.now() if actions else "")
             if c.status == "handoff" and actions and not c.agent:
@@ -138,7 +143,7 @@ class Agent:
     async def hand_back(self, conversation_id: str, who: str) -> None:
         async with self._locks[conversation_id]:
             c = self._for_desk(conversation_id, who)
-            c.agent, c.status, c.unclear, c.reminded = "", "resolved" if c.done else "open", 0, False
+            c.agent, c.status, c.unclear = "", "resolved" if c.done else "open", 0
             c.asked = "address" if c.ndr["reason_code"] == "ADDRESS_ISSUE" and "address" not in c.done else ""
             if c.done and not {"reattempt", "rto"} & set(c.done):
                 c.asked = "day"  # paid online or address fixed, but no delivery booked yet
@@ -490,6 +495,8 @@ class Agent:
             if not resent:
                 self.store.add_event(c.awb_key, "TMS_" + action.upper(), self._event_detail(action, payload))
             said.append(self._done_text(c, action, result))
+            if action in ("address", "prepaid"):
+                d.pop(action)  # if the next write fails, only that one is left
         booked = "day" in d or "rto" in d
         c.draft, c.status = {}, "resolved"
         if ask_day and not booked and "reattempt" not in c.done:

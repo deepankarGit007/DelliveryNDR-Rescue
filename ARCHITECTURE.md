@@ -43,7 +43,7 @@ flowchart LR
 11. **One read-back, then write.** The bot repeats the choice and writes only after a yes. Repeating "I never ordered this" counts as a yes to the return, because the client said not to argue.
 12. **STOP covers the customer.** For NDRs from our feed it blocks every parcel with that phone number. For test NDRs it blocks only that shipment, because the sandbox gives many test customers the same number.
 13. **The LLM only labels.** It sees one masked message and picks a meaning from a fixed list. Its guess is read back, and only the customer's own clear yes writes to the TMS. The exception is a guessed "stop", which is obeyed at once. If the model is slow or down, the bot asks again instead.
-14. **Masking is best effort.** Known details, phone numbers, long numbers, emails, UPI ids, stated names and places are replaced. A number spelled out in words would get through.
+14. **Masking is best effort.** Known details, phone numbers, long numbers, emails, UPI ids, stated names, house codes and places are replaced. It hides too much rather than too little. A number spelled out in words would get through.
 15. **Fresh NDRs only.** The poller contacts NDRs from the last 24 hours, every 5 minutes, from 8 am to 9 pm. Older ones are the desk's existing backlog. NDRs that fail in the evening wait until morning, so they miss the 30-minute target; night messages would be worse.
 16. **The chat link is the key.** Customers do not log in. The link holds a random 128-bit id, and the page shows no phone number, and no address unless the bot is reading one back.
 17. **Plain HTML and JavaScript.** No build step and one server to deploy. The page asks for new messages every 3 seconds, which is simpler than WebSockets and fast enough for a pilot.
@@ -58,3 +58,4 @@ flowchart LR
 26. **One shared desk login.** Enough for a pilot demo. A real rollout needs a login per person.
 27. **The volume always wins.** On Railway the database goes to the mounted volume even if `DATABASE_URL` says otherwise, because losing it would forget who said STOP. `/health` shows whether storage is a volume and since when there is data.
 28. **Answer, then ask.** "Who is this?" and "where is my parcel?" get a real answer before the bot returns to the delivery. Asking for a person comes before "I don't want", which may be about the bot and not the parcel.
+29. **A late write is finished and reported.** If the TMS is down when the customer says yes, the bot says it is not confirmed yet, keeps trying, and then saves the rest of the choice and tells the customer. If the desk has taken the chat, it stays silent.

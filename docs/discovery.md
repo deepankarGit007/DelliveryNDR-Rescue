@@ -56,10 +56,10 @@ Re-attempt success means delivered on the attempt the bot booked. Resolved means
 | Double-booked re-attempt when the TMS loses a response | One idempotency key per action, saved before the call and reused on every retry |
 | TMS errors and the 30 requests/min limit | Backoff, shared rate limiter, writes before polling |
 | Customer data reaching the LLM or logs | Mask names, phones and addresses first |
-| Bot promises money | Code decides actions; replies are filtered |
+| Bot promises money | Code decides actions; the bot can only send fixed replies |
 | Message sent after STOP | Opt-out check before every send |
 | Wrong language | Follow the customer's last message; default by city |
 
 ## 7. Assumptions to confirm
 
-Reminder after 2 hours, between 8 am and 9 pm. Abusive chats go to the desk, not to RTO. An address fix or prepaid switch does not book a new attempt in the TMS, so the bot then asks for a day.
+Reminder after 2 hours, between 8 am and 9 pm. Abusive chats are closed, not returned; the desk can reopen them. An address fix or prepaid switch does not book a new attempt in the TMS, so the bot then asks for a day.

@@ -2,6 +2,8 @@ import asyncio
 import json
 
 import httpx
+from pathlib import Path
+
 import pytest
 
 from app.llm import LLM
@@ -118,3 +120,24 @@ def test_nothing_personal_is_sent_to_the_model():
 ])
 def test_mask(text, masked):
     assert mask(text, NDR) == masked
+
+
+def test_no_sample_address_survives_masking():
+    path = Path(__file__).parent.parent / "evals/data/sample_conversations.jsonl"
+    ndr = {"customer": {"name": "Priya Singh"}, "address": {"line1": "12, MG Road"}}
+    for row in map(json.loads, path.read_text(encoding="utf-8").splitlines()):
+        for turn in row["customer_turns"]:
+            masked = mask(turn, ndr).lower()
+            for part in ("line1", "landmark", "pincode"):
+                value = row["gold"].get(part)
+                assert not value or str(value).lower() not in masked
+
+
+@pytest.mark.parametrize("text", ["B-17, Green Park Extension", "4B rose villa", "21/4 kalidas street", "indiranagar 2nd stage"])
+def test_other_ways_to_write_an_address_are_masked(text):
+    assert set(mask(text, {"customer": {"name": "A"}, "address": {"line1": "x"}}).replace(",", " ").split()) == {"[ADDRESS]"}
+
+
+@pytest.mark.parametrize("text", ["kal 5-6 baje aana", "come at 5pm on 24 dec", "2nd time you failed"])
+def test_days_and_times_are_not_masked(text):
+    assert mask(text, {"customer": {"name": "A"}, "address": {"line1": "x"}}) == text

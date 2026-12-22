@@ -19,6 +19,13 @@ SAYS_NAME = re.compile(
 # Only before a capital letter: "this is wrong" is not a name.
 THIS_IS = re.compile(r"\b([Tt]his is|I am|I'm) ([A-Z][a-z]+)")
 
+# "B-17", "4B", "12/3": but not "5-6" (hours) or "5pm".
+HOUSE_CODE = re.compile(r"(?<!\w)(?:[A-Za-z]{1,2}[-/]?\d{1,4}[A-Za-z]?|\d{1,4}[-/]?[A-Za-z]|\d{1,4}/\d{1,4}[A-Za-z]?)(?!\w)")
+AREA = re.compile(
+    r"\b(?:\w*nagar|colony|sector|phase|enclave|vihar|extension|extn|layout|apartments?|apts?|society|towers?|residency|heights|villas?|bhavan|bhawan|niwas"
+    r"|marg|gali|galli|mohalla|chowk|bazaa?r|\w*puram|stage|road|rd|street|lane|cross|garden|estate|block|wing|plot|floor|park)\b"
+    r"|नगर|कॉलोनी|सेक्टर|विहार|अपार्टमेंट|सोसायटी|सोसाइटी|मार्ग|गली|मोहल्ला|चौक|रोड|मंज़िल|मंजिल|நகர்|சாலை|தெரு|காலனி|மாடி", re.I)
+
 
 def mask(text: str, ndr: dict[str, Any]) -> str:
     """Replaces what we know about the customer, then anything that looks personal.
@@ -41,5 +48,5 @@ def mask(text: str, ndr: dict[str, Any]) -> str:
 
 
 def _is_place(piece: str) -> bool:
-    return bool(LANDMARK_AFTER.search(piece)
+    return bool(AREA.search(piece) or HOUSE_CODE.search(piece) or LANDMARK_AFTER.search(piece)
                 or (HOUSE.search(piece) and re.search(r"\d|[A-Z][a-z]+ [A-Z]", piece)))
