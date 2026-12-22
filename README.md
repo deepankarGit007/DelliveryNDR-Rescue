@@ -17,10 +17,10 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 | M1 | Discovery note | Done |
 | M2 | TMS integration: retries, rate limit, pagination, idempotent writes | Done: client, write ledger and poller. `scripts/live_check.py` checks the client on the real sandbox |
 | M3 | Conversation agent | Done: rules in 4 languages, AI fallback, one reminder, web chat page, eval endpoints |
-| M4 | Write-back and timeline | In progress: all write-backs work and events are recorded; no screen for them yet |
-| M5 | Ops console | Not started |
+| M4 | Write-back and timeline | Done: all five write-backs, and a timeline for each shipment in the ops console |
+| M5 | Ops console | Done: live list with filters, conversation view, takeover, desk changes, metrics |
 | M6 | Safety: PII masking, no promises, STOP | In progress: masking before AI calls, fixed replies and STOP work; needs a full review at the end |
-| G1 | Eval harness and cost per rescue | In progress: 300 of 300 samples pass; cost per rescue not measured yet |
+| G1 | Eval harness and cost per rescue | Done: 300 of 300 samples pass; the console shows AI cost per rescue (WhatsApp fees not included) |
 | G2 | Per-brand config | Not started |
 | Bonus | Pincode serviceability check | Done, live |
 | Bonus | Replies in Hindi and Tamil script | Done, live |
@@ -57,13 +57,15 @@ The app runs on Railway from the `Dockerfile`, as one service with one volume.
 | Volume mount path | `/data` (the app will not start without it) |
 | Healthcheck path | `/health` |
 | Replicas | 1 |
-| Variables | `TMS_API_KEY`, `LLM_API_KEY`, `EVAL_HOOKS_ENABLED=true` |
+| Variables | `TMS_API_KEY`, `LLM_API_KEY`, `EVAL_HOOKS_ENABLED=true`, `OPS_USERNAME`, `OPS_PASSWORD`, `SESSION_SECRET` (any long random text) |
 
 Check a deployment with `python scripts/live_chat.py https://your-app.url`. Do not run the app locally with the same `TMS_API_KEY` at the same time: both copies would contact the same customers.
 
 ## Test logins
 
-Added when the ops console is deployed.
+Ops console: https://delliveryndr-rescue-production.up.railway.app/ops
+
+Username `desk`, password `ndr-demo-2026`. This is a demo login for made-up sandbox data only.
 
 ## Test hooks
 

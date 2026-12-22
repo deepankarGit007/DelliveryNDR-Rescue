@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the TMS client, write ledger, conversation agent (`backend/app/agent`), LLM fallback (`backend/app/llm.py`), poller and reminders (`backend/app/worker.py`), web chat (`backend/app/web.py`) and eval endpoints are built. The ops console is still design.
+Status: the TMS client, write ledger, conversation agent (`backend/app/agent`), LLM fallback (`backend/app/llm.py`), poller and reminders (`backend/app/worker.py`), web chat (`backend/app/web.py`), ops console (`backend/app/ops.py`) and eval endpoints are built.
 
 ## Diagram
 
@@ -52,3 +52,7 @@ flowchart LR
 20. **Opt-out by meaning.** Any mention of messages together with "no", "stop" or "don't" opts the customer out, in all four languages. A wrong opt-out costs one delivery; a missed one is a legal problem.
 21. **SQLite on a volume, one process.** Enough for a pilot, with nothing extra to run. A deploy causes a few seconds of downtime, and more than one server would need Postgres and a shared lock.
 22. **Records are kept per TMS account.** Two sandbox accounts can hand out the same AWB, so ids from the eval hooks are stored with a hash of the key.
+23. **One person or the bot, never both.** After a takeover the bot stays silent until the desk hands the chat back, but it still obeys STOP. Desk changes go through the same ledger as the bot's, so they cannot double-book either.
+24. **"Rescued" is counted before delivery.** The sandbox never reports a delivery, so rescued means the parcel is not being returned: booked, address fixed or paid online. A real rollout must count delivered parcels.
+25. **A warning, not a block, on desk messages about money.** The desk must be able to write "we cannot give a discount", so a message that mentions one needs a second click.
+26. **One shared desk login.** Enough for a pilot demo. A real rollout needs a login per person.
