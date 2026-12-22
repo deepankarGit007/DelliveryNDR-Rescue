@@ -15,6 +15,7 @@ from .config import Settings, load_settings
 from .connections import Connections
 from .ledger import WriteLedger
 from .llm import LLM
+from .ops import ops_routes
 from .store import Store
 from .tms import TMSClient, TMSRejected, TMSUnavailable
 from .web import STATIC, chat_routes
@@ -69,6 +70,8 @@ def create_app(settings: Optional[Settings] = None, agent: Optional[Agent] = Non
         return {"status": "ok"}
 
     app.include_router(chat_routes(agent, connections, settings.demo_page))
+    if settings.ops_username and settings.ops_password:
+        app.include_router(ops_routes(agent, connections, settings))
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     if settings.eval_hooks:
         app.include_router(eval_routes(agent, connections))

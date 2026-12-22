@@ -17,6 +17,9 @@ class Settings:
     contact_within_hours: int = 24
     reminder_minutes: int = 120
     demo_page: bool = False
+    ops_username: str = ""  # the ops console is off without a login
+    ops_password: str = field(default="", repr=False)
+    session_secret: str = field(default="", repr=False)
     llm_api_key: str = field(default="", repr=False)
     llm_model: str = ""
     llm_base_url: str = "https://api.sarvam.ai/v1"
@@ -44,6 +47,9 @@ def load_settings() -> Settings:
         contact_within_hours=int(values.get("CONTACT_WITHIN_HOURS") or 24),
         reminder_minutes=int(values.get("REMINDER_MINUTES") or 120),
         demo_page=flag("DEMO_PAGE_ENABLED", "true"),
+        ops_username=values.get("OPS_USERNAME", ""),
+        ops_password=values.get("OPS_PASSWORD", ""),
+        session_secret=values.get("SESSION_SECRET", ""),
         llm_api_key=values.get("LLM_API_KEY", ""),
         llm_model=values.get("LLM_MODEL") or "sarvam-105b",
         llm_base_url=values.get("LLM_BASE_URL") or "https://api.sarvam.ai/v1",

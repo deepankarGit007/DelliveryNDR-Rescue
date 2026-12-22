@@ -40,6 +40,10 @@ def first_language(ndr: NDR) -> str:
     return "ta" if city in TAMIL_CITIES else "hinglish" if city in HINDI_BELT else "en"
 
 
+class DeskError(Exception):
+    """Something the desk may not do. The text is shown to them."""
+
+
 class Agent:
     def __init__(self, store: Store, ledger: WriteLedger,
                  now: Callable[[], datetime] = lambda: datetime.now(IST), llm: Optional[LLM] = None):
@@ -73,6 +77,9 @@ class Agent:
                 return []
             u = understand(text[:1000], self.now().date(), c.ndr["address"]["city"], c.asked)
             c.language = u.language or c.language
+            if c.agent:
+                # A person is answering. The bot still obeys STOP.
+                return self._send(c, await self._opt_out(c, tms) if u.stop else [])
             if self.llm and self._puzzling(c, u, text) and self.store.llm_calls_today() < MAX_LLM_CALLS_A_DAY:
                 await self._ask_llm(c, u, text)
             return self._send(c, await self._handle(c, u, text, tms))
@@ -109,9 +116,92 @@ class Agent:
             for action in actions:
                 self.store.add_event(awb, "TMS_" + action.upper(), "saved after a retry")
             c.done += actions
-            if c.status == "handoff" and actions:
+            c.resolved_at = c.resolved_at or (self.store.now() if actions else "")
+            if c.status == "handoff" and actions and not c.agent:
                 c.status = "resolved"
             self.store.save(c)
+
+    # --- the desk ---
+
+    async def take_over(self, conversation_id: str, who: str) -> None:
+        """The bot goes silent until `hand_back`."""
+        async with self._locks[conversation_id]:
+            c = self._for_desk(conversation_id)
+            if c.agent == who:
+                return
+            if c.agent:
+                raise DeskError(f"{c.agent} is already handling this chat")
+            c.agent, c.status, c.draft, c.confirming = who, "handoff", {}, False
+            self.store.add_event(c.awb_key, "DESK_TOOK_OVER", who)
+            self.store.save(c)
+
+    async def hand_back(self, conversation_id: str, who: str) -> None:
+        async with self._locks[conversation_id]:
+            c = self._for_desk(conversation_id, who)
+            c.agent, c.status, c.unclear, c.reminded = "", "resolved" if c.done else "open", 0, False
+            c.asked = "address" if c.ndr["reason_code"] == "ADDRESS_ISSUE" and "address" not in c.done else ""
+            self.store.add_event(c.awb_key, "DESK_HANDED_BACK", who)
+            self.store.save(c)
+
+    async def close(self, conversation_id: str, who: str) -> None:
+        async with self._locks[conversation_id]:
+            c = self._for_desk(conversation_id, who)
+            c.agent, c.status = "", "resolved" if c.done else "closed"
+            c.asked = ""  # no reminder after the desk has finished
+            self.store.add_event(c.awb_key, "DESK_CLOSED", who)
+            self.store.save(c)
+
+    async def desk_message(self, conversation_id: str, who: str, text: str) -> None:
+        async with self._locks[conversation_id]:
+            c = self._for_desk(conversation_id, who)
+            if self.store.opted_out(c):
+                raise DeskError("This customer said STOP and must not be messaged")
+            self.store.add_message(c.id, "agent", text)
+            self.store.add_event(c.awb_key, "DESK_REPLIED", who)
+            self.store.save(c)
+
+    async def desk_action(self, conversation_id: str, who: str, action: str, payload: dict, tms: TMSClient) -> None:
+        """Save a change the desk agreed with the customer, and tell the customer."""
+        async with self._locks[conversation_id]:
+            c = self._for_desk(conversation_id, who)
+            if action == "reattempt":
+                day = date.fromisoformat(payload["day"])
+                if payload["slot"] not in open_slots(day, self.now()):
+                    raise DeskError("That time is not available. Pick a later one, not on a Sunday")
+                c.draft = {"day": payload["day"], "slot": payload["slot"]}
+            elif action == "address":
+                problem = await self._pincode_problem(payload["pincode"], tms)
+                if problem:
+                    raise DeskError("The TMS does not deliver to this pincode" if problem == "unserved_pincode"
+                                    else "This is not a valid pincode")
+                city = CITY_OF_PINCODE.get(payload["pincode"][:3], c.ndr["address"]["city"])
+                c.draft = {"address": {**payload, "city": city}}
+            else:
+                c.draft = {"rto": "Agreed with the desk"}
+            done_before = len(c.done)
+            texts = await self._write(c, tms)
+            saved = len(c.done) > done_before
+            c.draft, c.confirming, c.status = {}, False, "handoff"
+            if saved and not self.store.opted_out(c):
+                said = [texts[0]] if action != "address" else [self._say(c, "done_address")]
+                self._send(c, said)
+            self.store.add_event(c.awb_key, "DESK_CHANGED_DELIVERY" if saved else "DESK_CHANGE_FAILED", who)
+            self.store.save(c)
+            if not saved:
+                raise DeskError("The TMS did not confirm this change. If it was not refused, we keep trying; "
+                                "check the timeline before doing it again")
+
+    def _for_desk(self, conversation_id: str, who: str = "") -> Conversation:
+        c = self.store.load(conversation_id)
+        if c is None:
+            raise DeskError("This chat does not exist")
+        if c.source == "eval":
+            raise DeskError("Automated test chats are read-only")
+        if c.status == "opted_out" and not who:
+            raise DeskError("This customer said STOP and must not be messaged")
+        if who and c.agent != who:
+            raise DeskError("Take over the chat first")
+        return c
 
     # --- the AI fallback ---
 
@@ -368,6 +458,7 @@ class Agent:
                 self.store.add_event(c.awb_key, "TMS_NOT_CONFIRMED", action)
                 return said + self._hand_off(c, f"{action} not confirmed", self._say(c, "not_saved"))
             c.done.append(action)
+            c.resolved_at = c.resolved_at or self.store.now()
             self.store.add_event(c.awb_key, "TMS_" + action.upper(), self._event_detail(action, payload))
             said.append(self._done_text(c, action, result))
         booked = "day" in d or "rto" in d
@@ -379,7 +470,7 @@ class Agent:
 
     async def _opt_out(self, c: Conversation, tms: TMSClient) -> list[str]:
         # Saved first: even if the TMS is down, nothing more may be sent.
-        c.status, c.draft, c.confirming = "opted_out", {}, False
+        c.status, c.draft, c.confirming, c.agent = "opted_out", {}, False, ""
         self.store.save(c)
         self.store.add_event(c.awb_key, "OPTED_OUT")
         try:

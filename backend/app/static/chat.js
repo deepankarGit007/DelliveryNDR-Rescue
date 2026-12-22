@@ -8,6 +8,7 @@ const button = form.querySelector("button");
 const NOTES = {
   opted_out: "You have stopped messages about this order.",
   handoff: "Our support team is looking at this chat.",
+  agent: "You are now chatting with our support team.",
 };
 let sending = false;
 let drawn = "";

@@ -46,7 +46,7 @@ def chat_routes(agent: Agent, connections: Connections, demo_page: bool) -> APIR
             "brand": c.ndr["brand"],
             "item": c.ndr["items"][0]["name"] if c.ndr["items"] else "",
             "language": c.language,
-            "status": c.status,
+            "status": "agent" if c.agent else c.status,
             "messages": agent.store.messages(c.id),
         }
 

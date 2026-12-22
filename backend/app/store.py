@@ -62,6 +62,8 @@ class Conversation:
     unserved: str = ""  # a real pincode the TMS does not deliver to
     reminded: bool = False
     source: str = "feed"  # feed, demo or eval
+    agent: str = ""       # who at the desk has taken over; the bot stays silent meanwhile
+    resolved_at: str = "" # first change saved in the TMS
     account: str = ""     # which TMS account, for eval; "" is our own
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
@@ -77,8 +79,14 @@ class Conversation:
     @property
     def waiting(self) -> bool:
         """The customer still has to answer. After an address or payment change, that is the day."""
-        return self.status == "open" or (
-            self.status == "resolved" and self.asked == "day" and not {"reattempt", "rto"} & set(self.done))
+        return not self.agent and (self.status == "open" or (
+            self.status == "resolved" and self.asked == "day" and not {"reattempt", "rto"} & set(self.done)))
+
+    @property
+    def outcome(self) -> str:
+        """The change that decides what happens to the parcel now: a later one replaces an earlier one."""
+        moves = [a for a in self.done if a in ("reattempt", "rto")]
+        return moves[-1] if moves else self.done[-1] if self.done else ""
 
 
 class Store:
@@ -151,6 +159,31 @@ class Store:
         """Number of AI calls and what they cost in rupees."""
         row = self._db.execute("SELECT COUNT(*) AS calls, COALESCE(SUM(rupees), 0) AS cost FROM llm_calls").fetchone()
         return row["calls"], row["cost"]
+
+    def now(self) -> str:
+        return self._now()
+
+    # --- the ops console ---
+
+    def rows(self) -> list[dict[str, Any]]:
+        """Every conversation with its last message, newest activity first."""
+        found = []
+        for r in self._db.execute(
+                "SELECT c.*, m.text AS last_text, m.sender AS last_sender, "
+                "(SELECT COUNT(*) FROM messages WHERE conversation_id = c.id AND sender = 'customer') AS replies "
+                "FROM conversations c LEFT JOIN messages m ON m.id = "
+                "(SELECT MAX(id) FROM messages WHERE conversation_id = c.id) ORDER BY c.updated_at DESC"):
+            found.append({
+                "conversation": Conversation(id=r["id"], status=r["status"], **json.loads(r["data"])),
+                "created_at": r["created_at"], "updated_at": r["updated_at"], "replies": r["replies"],
+                "last_text": r["last_text"] or "", "last_sender": r["last_sender"] or ""})
+        return found
+
+    def llm_cost_for(self, sources: tuple[str, ...]) -> float:
+        marks = ", ".join("?" * len(sources))
+        return self._db.execute(
+            "SELECT COALESCE(SUM(l.rupees), 0) FROM llm_calls l JOIN conversations c ON c.id = l.conversation_id "
+            f"WHERE json_extract(c.data, '$.source') IN ({marks})", sources).fetchone()[0]
 
     def add_event(self, awb: str, event: str, detail: str = "") -> None:
         self._db.execute("INSERT INTO timeline_events (awb, event, detail, at) VALUES (?, ?, ?, ?)",

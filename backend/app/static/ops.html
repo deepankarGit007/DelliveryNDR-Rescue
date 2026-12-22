@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>NDR desk | Dellivery</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/ops.css">
+<script src="/static/ops.js" defer></script>
+</head>
+<body>
+<main class="start" id="login" hidden>
+  <h1>NDR desk</h1>
+  <p>Log in to see and take over customer chats.</p>
+  <form id="login-form">
+    <label>Username <input name="username" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button>Log in</button>
+    <span class="error" id="login-error" role="alert"></span>
+  </form>
+</main>
+
+<div class="desk" id="desk" hidden>
+  <header class="bar">
+    <h1>NDR desk</h1>
+    <dl class="numbers" id="numbers"></dl>
+    <button class="quiet" id="logout">Log out</button>
+  </header>
+  <p class="error offline" id="offline" role="alert"></p>
+
+  <section class="queue" aria-label="Chats">
+    <div class="tabs" id="tabs" role="group" aria-label="Show"></div>
+    <form class="filters" id="filters">
+      <input type="search" name="q" placeholder="AWB, name or phone" aria-label="Search by AWB, name or phone">
+      <select name="reason" aria-label="Reason">
+        <option value="">All reasons</option>
+        <option value="CUSTOMER_NOT_REACHABLE">Not reachable</option>
+        <option value="ADDRESS_ISSUE">Address problem</option>
+        <option value="COD_NOT_READY">Cash not ready</option>
+        <option value="CUSTOMER_REFUSED">Refused</option>
+        <option value="FUTURE_DELIVERY_REQUESTED">Asked for later</option>
+      </select>
+      <select name="language" aria-label="Language">
+        <option value="">All languages</option>
+        <option value="en">English</option>
+        <option value="hinglish">Hinglish</option>
+        <option value="hi">Hindi</option>
+        <option value="ta">Tamil</option>
+      </select>
+      <select name="brand" aria-label="Brand"><option value="">All brands</option></select>
+      <select name="source" aria-label="Type">
+        <option value="">All chats</option>
+        <option value="feed">Customers only</option>
+        <option value="demo">Demos only</option>
+        <option value="eval">Automated tests</option>
+      </select>
+    </form>
+    <ul class="rows" id="rows"></ul>
+    <div class="pages" id="pages">
+      <button class="quiet" id="previous">Previous</button><span id="range"></span><button class="quiet" id="next">Next</button>
+    </div>
+  </section>
+
+  <section class="talk" id="talk" aria-label="Conversation">
+    <p class="empty">Choose a chat to read it.</p>
+  </section>
+  <aside class="parcel" id="parcel" aria-label="Shipment" hidden></aside>
+</div>
+</body>
+</html>

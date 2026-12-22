@@ -1,0 +1,235 @@
+"""The ops console through its API."""
+import asyncio
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.agent.flow import Agent
+from app.config import Settings
+from app.ledger import WriteLedger
+from app.main import create_app
+from app.store import Store
+from app.tms import RateLimiter, TMSClient
+from fake_tms import FakeTMS
+from test_flow import NOW, THU, WED
+
+LOGIN = {"username": "desk", "password": "let-me-in"}
+
+
+async def no_wait(_):
+    pass
+
+
+class Desk:
+    def __init__(self, log_in=True, **settings):
+        self.tms = FakeTMS()
+        self.agent = Agent(Store(":memory:", clock=lambda: NOW), WriteLedger(":memory:"), now=lambda: NOW)
+        settings = {"tms_api_key": "own", "demo_page": True, "ops_username": "desk", "ops_password": "let-me-in", **settings}
+        self.web = TestClient(create_app(
+            Settings("https://tms.test", ":memory:", True, **settings), self.agent,
+            lambda key: TMSClient("https://tms.test", key, transport=self.tms, today=lambda: NOW.date(), sleep=no_wait,
+                                  limiter=RateLimiter(sleep=no_wait, limit=10_000))))
+        if log_in:
+            assert self.web.post("/api/ops/login", json=LOGIN).status_code == 200
+
+    def chat(self, *turns, reason="CUSTOMER_NOT_REACHABLE", language="en"):
+        cid = self.web.post("/api/demo", json={"reason": reason, "language": language}).json()["conversation_id"]
+        for t in turns:
+            self.customer(cid, t)
+        return cid
+
+    def customer(self, cid, text):
+        return self.web.post(f"/api/chat/{cid}/messages", json={"text": text}).json()
+
+    def do(self, path, body=None):
+        return self.web.post(f"/api/ops/{path}", json=body or {})
+
+    def take(self, cid):
+        assert self.do(f"conversations/{cid}/takeover").status_code == 200
+
+    def see(self, cid):
+        return self.web.get(f"/api/ops/conversations/{cid}").json()
+
+    def listing(self, **query):
+        return self.web.get("/api/ops/conversations", params=query).json()
+
+
+# --- login ---
+
+def test_nothing_is_visible_without_a_login():
+    d = Desk(log_in=False)
+    cid = d.chat("tomorrow evening")
+    assert d.web.get("/api/ops/conversations").status_code == 401
+    assert d.web.get(f"/api/ops/conversations/{cid}").status_code == 401
+    for path in (f"conversations/{cid}/takeover", f"messages/{cid}", f"changes/{cid}"):
+        assert d.do(path, {"text": "hi", "action": "rto"}).status_code == 401
+
+
+@pytest.mark.parametrize("cookie", ["", "desk", "desk|9999999999|", "desk|9999999999|abc", "|||", "desk|1|x"])
+def test_a_made_up_session_is_refused(cookie):
+    d = Desk(log_in=False)
+    d.web.cookies.set("ops_session", cookie)
+    assert d.web.get("/api/ops/conversations").status_code == 401
+
+
+def test_guessing_passwords_is_slowed_down():
+    d = Desk(log_in=False)
+    codes = [d.do("login", {"username": "desk", "password": str(i)}).status_code for i in range(12)]
+    assert codes == [401] * 10 + [429] * 2
+
+
+def test_console_is_off_without_a_password():
+    d = Desk(log_in=False, ops_password="")
+    assert d.web.get("/ops").status_code == 404 and d.do("login", {"username": "desk", "password": ""}).status_code == 404
+
+
+# --- takeover ---
+
+def test_the_bot_is_silent_while_a_person_answers():
+    d = Desk()
+    cid = d.chat("tomorrow evening")
+    d.take(cid)
+    before = len(d.see(cid)["messages"])
+    d.customer(cid, "yes")
+    assert len(d.see(cid)["messages"]) == before + 1 and d.tms.applied == []
+    view = d.do(f"messages/{cid}", {"text": "Hello, this is Asha"}).json()
+    assert view["messages"][-1]["sender"] == "agent"
+    assert d.web.get(f"/api/chat/{cid}").json()["status"] == "agent"
+
+
+def test_the_bot_carries_on_after_a_hand_back():
+    d = Desk()
+    cid = d.chat("what is this")
+    d.take(cid)
+    d.do(f"conversations/{cid}/handback")
+    d.customer(cid, "tomorrow evening")
+    d.customer(cid, "yes")
+    assert [body["date"] for _, body in d.tms.applied] == [WED]
+
+
+def test_stop_works_during_a_takeover_and_blocks_the_desk():
+    d = Desk()
+    cid = d.chat("hello")
+    d.take(cid)
+    d.customer(cid, "STOP")
+    assert d.tms.applied[-1][0].endswith("/opt-out")
+    assert d.do(f"messages/{cid}", {"text": "please wait"}).status_code == 409
+    assert d.do(f"conversations/{cid}/takeover").status_code == 409
+    assert d.see(cid)["state"] == "opted_out"
+
+
+def test_replying_needs_a_takeover():
+    d = Desk()
+    cid = d.chat("hello")
+    assert d.do(f"messages/{cid}", {"text": "hi"}).status_code == 409
+    assert d.do(f"changes/{cid}", {"action": "rto"}).status_code == 409 and d.tms.applied == []
+
+
+def test_a_message_about_money_must_be_confirmed():
+    d = Desk()
+    cid = d.chat("hello")
+    d.take(cid)
+    reply = d.do(f"messages/{cid}", {"text": "I can give you 10% off"})
+    assert reply.status_code == 409 and reply.json()["detail"]["needs_confirmation"]
+    assert d.do(f"messages/{cid}", {"text": "We cannot give a discount", "confirmed": True}).status_code == 200
+
+
+def test_automated_tests_cannot_be_taken_over():
+    d = Desk()
+    d.chat()
+    cid = d.web.post("/api/eval/conversations", json={"awb": "AWB0", "tms_api_key": "grader"}).json()["conversation_id"]
+    assert d.do(f"conversations/{cid}/takeover").status_code == 409
+    assert cid not in [r["id"] for r in d.listing()["rows"]] and cid in [r["id"] for r in d.listing(source="eval")["rows"]]
+
+
+def test_no_reminder_while_a_person_has_the_chat():
+    d = Desk()
+    cid = d.chat("hello")
+    d.take(cid)
+    assert asyncio.run(d.agent.remind(cid)) == []
+
+
+# --- desk changes ---
+
+def test_the_desk_can_book_and_the_customer_is_told():
+    d = Desk()
+    cid = d.chat("hello", language="hinglish")
+    d.take(cid)
+    d.tms.faults.append("lost")
+    view = d.do(f"changes/{cid}", {"action": "reattempt", "day": THU, "slot": "morning"}).json()
+    assert len(d.tms.applied) == 1 and view["outcome"] == "reattempt" and view["mine"]
+    assert view["messages"][-1]["text"].startswith("Ho gaya")
+    assert [e["event"] for e in view["timeline"]][-3:] == ["TMS_REATTEMPT", "BOT_REPLIED", "DESK_CHANGED_DELIVERY"]
+
+
+@pytest.mark.parametrize("body, code", [
+    ({"action": "reattempt", "day": "2026-12-27", "slot": "morning"}, 409),
+    ({"action": "reattempt", "day": "2026-12-22", "slot": "morning"}, 409),
+    ({"action": "reattempt", "day": "soon", "slot": "morning"}, 422),
+    ({"action": "address", "line1": "Flat 9", "landmark": "", "pincode": "999999"}, 409),
+    ({"action": "address", "line1": "Flat 9", "landmark": "", "pincode": "40002"}, 422),
+    ({"action": "refund"}, 422),
+])
+def test_bad_changes_are_refused(body, code):
+    d = Desk()
+    cid = d.chat("hello")
+    d.take(cid)
+    assert d.do(f"changes/{cid}", body).status_code == code and d.tms.applied == []
+
+
+def test_address_and_return_by_the_desk():
+    d = Desk()
+    cid = d.chat("hello")
+    d.take(cid)
+    d.do(f"changes/{cid}", {"action": "address", "line1": "Flat 9, Hill Road", "landmark": "", "pincode": "560038"})
+    view = d.do(f"changes/{cid}", {"action": "rto"}).json()
+    assert [p.rsplit("/", 1)[1] for p, _ in d.tms.applied] == ["address", "rto"]
+    assert d.tms.applied[0][1]["city"] == "Bengaluru" and view["outcome"] == "rto"
+
+
+def test_a_change_the_tms_never_confirmed_is_reported():
+    d = Desk()
+    cid = d.chat("hello")
+    d.take(cid)
+    before = len(d.see(cid)["messages"])
+    d.tms.faults.extend(["500"] * 6)
+    assert d.do(f"changes/{cid}", {"action": "reattempt", "day": WED, "slot": "evening"}).status_code == 409
+    view = d.see(cid)
+    assert view["timeline"][-1]["event"] == "DESK_CHANGE_FAILED" and len(view["messages"]) == before and view["mine"]
+
+
+# --- list and numbers ---
+
+def test_filters_and_counts():
+    d = Desk()
+    d.chat(reason="ADDRESS_ISSUE", language="ta")
+    d.chat("talk to a human")
+    d.chat("tomorrow evening", "yes")
+    assert d.listing()["counts"] == {"waiting": 1, "handoff": 1, "resolved": 1}
+    assert [r["state"] for r in d.listing(state="handoff,agent")["rows"]] == ["handoff"]
+    assert d.listing(reason="ADDRESS_ISSUE")["total"] == d.listing(language="ta")["total"] == 1
+    assert d.listing(q="awb1")["total"] == 1 and d.listing(q="test person")["total"] == 3 and d.listing(q="zzz")["total"] == 0
+
+
+def test_metrics():
+    d = Desk()
+    assert d.listing()["metrics"]["rescued_percent"] is None
+    d.chat("tomorrow evening", "yes")
+    d.chat("return it", "yes")
+    d.chat("online", "yes")
+    d.chat("hello")
+    d.agent.store.add_llm_call(d.chat(), 1000, 1000, 0.5)
+    m = d.listing()["metrics"]
+    assert (m["contacted"], m["replied"], m["resolved"], m["rescued"], m["rescued_percent"]) == (5, 4, 3, 2, 40.0)
+    assert m["rupees_per_rescue"] == 0.25
+    # The fake NDRs failed on 18 December at 18:53 IST; the test clock says 22 December, 11:00.
+    assert m["minutes_to_resolve"] == pytest.approx(5287, abs=1)
+
+
+def test_a_booking_after_a_return_counts_as_rescued():
+    d = Desk()
+    cid = d.chat("return it", "yes")
+    assert d.listing()["metrics"]["rescued"] == 0
+    d.customer(cid, "actually bring it tomorrow evening")
+    d.customer(cid, "yes")
+    assert d.listing()["metrics"]["rescued"] == 1
