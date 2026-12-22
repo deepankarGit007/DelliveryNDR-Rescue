@@ -48,14 +48,14 @@ class Agent:
 
     # --- entry points; each returns the texts to send ---
 
-    def start(self, ndr: NDR, source: str = "feed") -> tuple[Conversation, list[str]]:
-        c = Conversation(ndr=ndr.model_dump(mode="json"), language=first_language(ndr), source=source)
-        if self.store.opted_out(ndr.awb):
+    def start(self, ndr: NDR, source: str = "feed", account: str = "") -> tuple[Conversation, list[str]]:
+        c = Conversation(ndr=ndr.model_dump(mode="json"), language=first_language(ndr), source=source, account=account)
+        if self.store.opted_out(c):
             c.status = "opted_out"
             self.store.save(c)
             return c, []
         self.store.save(c)
-        self.store.add_event(ndr.awb, "NDR_RECEIVED", ndr.reason_code)
+        self.store.add_event(c.awb_key, "NDR_RECEIVED", ndr.reason_code)
         c.asked = "address" if ndr.reason_code == "ADDRESS_ISSUE" else ""
         text = " ".join([self._say(c, "hello", brand=ndr.brand, item=ndr.items[0].name if ndr.items else ndr.awb),
                          self._opening(c), self._say(c, "stop_hint")])
@@ -68,7 +68,7 @@ class Agent:
             if c is None:
                 return None
             self.store.add_message(c.id, "customer", text)
-            self.store.add_event(c.ndr["awb"], "CUSTOMER_REPLIED")
+            self.store.add_event(c.awb_key, "CUSTOMER_REPLIED")
             if c.status == "opted_out":
                 return []
             u = understand(text[:1000], self.now().date(), c.ndr["address"]["city"], c.asked)
@@ -81,7 +81,7 @@ class Agent:
         """Called when the customer stays silent: one reminder, then the desk takes over."""
         async with self._locks[conversation_id]:
             c = self.store.load(conversation_id)
-            if c is None or not c.waiting:
+            if c is None or not c.waiting or self.store.opted_out(c):
                 return []
             if c.reminded:
                 self._hand_off(c, "no reply")
@@ -98,9 +98,9 @@ class Agent:
             c = self.store.load(conversation_id)
             if c is None:
                 return
-            awb = c.ndr["awb"]
+            awb = c.awb_key
             try:
-                actions = await self.ledger.resume(tms, c.ndr["ndr_id"])
+                actions = await self.ledger.resume(tms, c.ndr_key)
             except TMSUnavailable:
                 return  # stays pending for the next round
             except (TMSRejected, TMSMismatch, ValueError):
@@ -187,7 +187,7 @@ class Agent:
 
         if u.abuse:
             c.status, c.draft, c.confirming = "closed", {}, False
-            self.store.add_event(c.ndr["awb"], "CLOSED_POLITELY")
+            self.store.add_event(c.awb_key, "CLOSED_POLITELY")
             return [self._say(c, "close_politely")]
         if u.money:
             if c.confirming:
@@ -351,11 +351,11 @@ class Agent:
         c.confirming, c.unclear = False, 0
         for action, payload in self._writes(d):
             try:
-                result = await self.ledger.apply(tms, c.ndr["ndr_id"], awb, action, payload)
+                result = await self.ledger.apply(tms, c.ndr_key, awb, action, payload)
                 if action == "prepaid" and result is None:
                     result = await tms.get_shipment(awb)
             except TMSRejected as exc:
-                self.store.add_event(awb, "TMS_REFUSED", f"{action} {exc.code}")
+                self.store.add_event(c.awb_key, "TMS_REFUSED", f"{action} {exc.code}")
                 if exc.code == "NOT_SERVICEABLE" and action == "address":
                     pincode = d["address"].pop("pincode")
                     c.asked = "pincode"
@@ -365,10 +365,10 @@ class Agent:
                     return self._join(said + [self._ask_day(c)])
                 return said + self._hand_off(c, f"TMS refused {action}", self._say(c, "handoff"))
             except (TMSUnavailable, TMSMismatch, ValueError):
-                self.store.add_event(awb, "TMS_NOT_CONFIRMED", action)
+                self.store.add_event(c.awb_key, "TMS_NOT_CONFIRMED", action)
                 return said + self._hand_off(c, f"{action} not confirmed", self._say(c, "not_saved"))
             c.done.append(action)
-            self.store.add_event(awb, "TMS_" + action.upper(), self._event_detail(action, payload))
+            self.store.add_event(c.awb_key, "TMS_" + action.upper(), self._event_detail(action, payload))
             said.append(self._done_text(c, action, result))
         booked = "day" in d or "rto" in d
         c.draft, c.status = {}, "resolved"
@@ -381,17 +381,17 @@ class Agent:
         # Saved first: even if the TMS is down, nothing more may be sent.
         c.status, c.draft, c.confirming = "opted_out", {}, False
         self.store.save(c)
-        self.store.add_event(c.ndr["awb"], "OPTED_OUT")
+        self.store.add_event(c.awb_key, "OPTED_OUT")
         try:
-            await self.ledger.apply(tms, c.ndr["ndr_id"], c.ndr["awb"], "opt_out", {})
-            self.store.add_event(c.ndr["awb"], "TMS_OPT_OUT")
+            await self.ledger.apply(tms, c.ndr_key, c.ndr["awb"], "opt_out", {})
+            self.store.add_event(c.awb_key, "TMS_OPT_OUT")
         except (TMSRejected, TMSUnavailable, TMSMismatch):
-            self.store.add_event(c.ndr["awb"], "TMS_NOT_CONFIRMED", "opt_out")
+            self.store.add_event(c.awb_key, "TMS_NOT_CONFIRMED", "opt_out")
         return [self._say(c, "opted_out")]
 
     def _hand_off(self, c: Conversation, why: str, *texts: str) -> list[str]:
         c.status, c.confirming = "handoff", False
-        self.store.add_event(c.ndr["awb"], "HANDED_TO_DESK", why)
+        self.store.add_event(c.awb_key, "HANDED_TO_DESK", why)
         return list(texts)
 
     def _unclear(self, c: Conversation) -> list[str]:
@@ -464,6 +464,6 @@ class Agent:
     def _send(self, c: Conversation, texts: list[str], event: str = "BOT_REPLIED") -> list[str]:
         for text in texts:
             self.store.add_message(c.id, "bot", text)
-            self.store.add_event(c.ndr["awb"], event)
+            self.store.add_event(c.awb_key, event)
         self.store.save(c)
         return texts

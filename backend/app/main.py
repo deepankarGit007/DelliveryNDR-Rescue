@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from contextlib import asynccontextmanager, suppress
 from datetime import timedelta
 from typing import Callable, Optional
@@ -87,7 +88,8 @@ def eval_routes(agent: Agent, connections: Connections) -> APIRouter:
             raise HTTPException(503, "The TMS is not answering")
         if ndr is None:
             raise HTTPException(404, "No NDR for this AWB")
-        conversation, texts = agent.start(ndr, "eval")
+        account = hashlib.sha256(body.tms_api_key.encode()).hexdigest()[:16]
+        conversation, texts = agent.start(ndr, "eval", account)
         connections.bind(conversation, body.tms_api_key)
         return {"conversation_id": conversation.id, "messages": [{"text": t} for t in texts]}
 

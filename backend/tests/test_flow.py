@@ -102,7 +102,7 @@ def test_stop_counts_even_when_the_tms_is_down():
 def test_no_false_success_when_the_tms_is_down():
     p, replies = talk("tomorrow evening", "yes", faults=["500"] * 20)
     assert "Done" not in replies[1] and p.status == "handoff"
-    assert p.agent.ledger.pending() == ["NDR0"]
+    assert [k.split(":")[1] for k in p.agent.ledger.pending()] == ["NDR0"]
 
 
 def test_reply_follows_the_customers_language():
@@ -117,7 +117,7 @@ def test_gives_up_politely_when_it_does_not_understand():
 
 def test_timeline_records_each_step():
     p, _ = talk("tomorrow evening", "yes")
-    events = [e["event"] for e in p.agent.store.timeline("AWB0")]
+    events = [e["event"] for e in p.agent.store.timeline(p.agent.store.load(p.id).awb_key)]
     assert events == ["NDR_RECEIVED", "CONTACTED", "CUSTOMER_REPLIED", "BOT_REPLIED",
                       "CUSTOMER_REPLIED", "TMS_REATTEMPT", "BOT_REPLIED"]
 

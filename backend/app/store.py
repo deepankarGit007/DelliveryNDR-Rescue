@@ -62,7 +62,17 @@ class Conversation:
     unserved: str = ""  # a real pincode the TMS does not deliver to
     reminded: bool = False
     source: str = "feed"  # feed, demo or eval
+    account: str = ""     # which TMS account, for eval; "" is our own
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
+
+    # Two TMS accounts can hand out the same ids, so our records add the account.
+    @property
+    def ndr_key(self) -> str:
+        return f"{self.account}:{self.ndr['ndr_id']}" if self.account else self.ndr["ndr_id"]
+
+    @property
+    def awb_key(self) -> str:
+        return f"{self.account}:{self.ndr['awb']}" if self.account else self.ndr["awb"]
 
     @property
     def waiting(self) -> bool:
@@ -88,7 +98,7 @@ class Store:
         self._db.execute(
             "INSERT INTO conversations VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET "
             "status = excluded.status, updated_at = excluded.updated_at, data = excluded.data",
-            (c.id, c.ndr["ndr_id"], c.ndr["awb"], c.status, self._now(), self._now(),
+            (c.id, c.ndr_key, c.awb_key, c.status, self._now(), self._now(),
              json.dumps(data, ensure_ascii=False)))
 
     def load(self, conversation_id: str) -> Optional[Conversation]:
@@ -109,9 +119,16 @@ class Store:
             "AND (status = 'open' OR json_extract(data, '$.asked') = 'day') ORDER BY updated_at",
             (self._now(time),))]
 
-    def opted_out(self, awb: str) -> bool:
+    def opted_out(self, c: Conversation) -> bool:
+        """Whether this customer said STOP, about this shipment or another one.
+
+        The phone number counts only for NDRs from our own feed. Test NDRs all
+        share a few numbers, so one tester's STOP would silence the others.
+        """
         return self._db.execute(
-            "SELECT 1 FROM conversations WHERE awb = ? AND status = 'opted_out'", (awb,)).fetchone() is not None
+            "SELECT 1 FROM conversations WHERE status = 'opted_out' AND (awb = ? OR (? = 'feed' "
+            "AND json_extract(data, '$.source') = 'feed' AND json_extract(data, '$.ndr.customer.phone') = ?))",
+            (c.awb_key, c.source, c.ndr["customer"]["phone"])).fetchone() is not None
 
     def add_message(self, conversation_id: str, sender: str, text: str) -> None:
         self._db.execute("INSERT INTO messages (conversation_id, sender, text, at) VALUES (?, ?, ?, ?)",

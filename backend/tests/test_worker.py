@@ -152,3 +152,31 @@ def test_one_failing_job_does_not_stop_the_others():
         assert len(calls) > 1
 
     asyncio.run(run())
+
+
+def test_stop_covers_the_customers_other_parcels():
+    async def run():
+        w = World(3)
+        w.tms.ndrs[2]["customer"]["phone"] = "9111111111"
+        w.tms.ndrs.pop(1)
+        second = {**w.tms.ndrs[0], "ndr_id": "NDR7", "awb": "AWB7"}
+        await w.worker.poll()
+        await w.say("STOP", 0)
+        w.tms.ndrs.append(second)
+        await w.worker.poll()
+        assert w.said(7) == [] and w.chat(7).status == "opted_out"
+        assert len(w.said(2)) == 1  # another customer is not affected
+
+    asyncio.run(run())
+
+
+def test_no_reminder_about_a_second_parcel_after_stop():
+    async def run():
+        w = World(2)  # both parcels have the same phone number
+        await w.worker.poll()
+        await w.say("STOP", 0)
+        w.now += timedelta(hours=3)
+        await w.worker.remind()
+        assert len(w.said(1)) == 1
+
+    asyncio.run(run())
