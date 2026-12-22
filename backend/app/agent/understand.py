@@ -48,15 +48,20 @@ def fix_typing(n: str) -> str:
     return re.sub(r"\b[a-z]{5,}\b", fix, n)
 
 
+def _norm_pattern(pattern: str) -> str:
+    """`norm` for a regular expression. Lower-casing would turn \\S into \\s, its opposite."""
+    return r"\S".join(norm(part) for part in pattern.split(r"\S"))
+
+
 def words(latin: str = "", hindi: str = "", tamil: str = "") -> re.Pattern:
     """Whole words for Latin and Hindi. Tamil words take endings, so only the start is fixed."""
     parts = []
     if latin:
         parts.append(rf"\b(?:{latin})\b")
     if hindi:
-        parts.append(rf"(?<![\u0900-\u097f])(?:{norm(hindi)})(?![\u0900-\u097f])")
+        parts.append(rf"(?<![\u0900-\u097f])(?:{_norm_pattern(hindi)})(?![\u0900-\u097f])")
     if tamil:
-        parts.append(rf"(?<![\u0b80-\u0bff])(?:{norm(tamil)})")
+        parts.append(rf"(?<![\u0b80-\u0bff])(?:{_norm_pattern(tamil)})")
     return re.compile("|".join(parts))
 
 
@@ -105,7 +110,7 @@ REFUSE_STRONG = words(
     "ரத்து|கேன்சல்|திருப்பி|திரும்ப (?:அனுப்ப|எடு)|(?:ஆர்டர்|ஆர்டரே) (?:செய்ய|பண்ண|போட)(?:வில்லை|வே இல்லை|ல)")
 SHORT_REFUSE = words(r"return|[vw]a+pa?s|cancel|return (?:please|pls|plz|only|order)|(?:please|pls|plz) return", "वापस|वापसी|रिटर्न", "ரிட்டர்ன்|திருப்பி")
 REFUSE_WEAK = words(
-    r"(?:don't|dont|do not|no longer|didn't) (?:want|need)|not interested|" + NOT + r" (?:chahiye|chaiye|chahie|lena|lunga|lungi)"
+    r"(?:don't|dont|do not|no longer|didn't) (?:want|need)(?! to\b)|(?:don't|dont|do not|no longer) want to (?:receive|take|accept|keep|buy|get|have)|not interested|" + NOT + r" (?:chahiye|chaiye|chahie|lena|lunga|lungi)"
     r"|(?:chahiye|chaiye) (?:hi )?" + NOT + r"|venda+m?",
     "(?:नहीं|नही) (?:चाहिए|चाहिये|लेना|लूंगा|लूंगी)|(?:चाहिए|चाहिये) (?:ही )?(?:नहीं|नही)", "வேண்டாம்|தேவையில்லை|தேவை இல்லை")
 NOT_REFUSING = words(
@@ -137,6 +142,19 @@ WANTS = words(
     r"|(?:cash|paisa|paise) (?:ready|hai|ho jayega|de dunga|rahega|rakhunga)|pay (?:by |in )?cash|deliver (?:it|kar\w*)|bhej do|try again|re-?deliver\w*"
     r"|(?:another|some other|other|different) (?:day|time)|(?:kisi )?(?:aur|dusre|doosre) din|baad mein (?:bhej|aa)\w*",
     "(?:किसी )?(?:और|दूसरे) दिन|चाहिए|चाहिये|भेज (?:दो|दीजिए)|(?:नकद|कैश) (?:दे|तैयार|है)\\S*|भाई ने", "வேறு நாள|வேண்டும்|வேணும்|தேவை|அனுப்புங்கள்|பணம் தயார்|அண்ணன்|தம்பி")
+NO_BOT = words(
+    r"(?:not|don't|dont|do not|no|stop)(?: \w+){0,5} (?:bots?|robots?|machine|ai|chatbots?|automated)|(?:bot|robot|machine|ai|chatbot)(?: \w+){0,4} " + NOT
+    + r"|(?:real|actual|live) (?:person|human|agent|insaan|aadmi|admi)|insaan (?:se|chahiye)|agent (?:chahiye|se|please|do)|(?:need|want) (?:an? )?(?:agent|human|person)",
+    "(?:बॉट|रोबोट|मशीन)(?: \\S+){0,3} (?:नहीं|नही)|(?:असली|किसी) (?:इंसान|आदमी)", "பாட்(?: \\S+){0,3} வேண்டாம்|மனிதர")
+ASKS_WHAT = words(
+    r"who (?:is|are|r) (?:this|you|u|these)|what(?:'s| is)? (?:this|it)(?: (?:about|for|regarding))?|regarding what|why (?:are you|r u|do you|this) (?:\w+ )?(?:messag\w*|text\w*|contact\w*|msg)"
+    r"|(?:aap|tum|ye|yeh|yh) (?:log )?(?:kaun|kon)(?: \w+)?|(?:ye|yeh|yh) (?:message |msg )?(?:kya|kis\w*)(?: \w+){0,3}|kis ?(?:chiz|cheez|baare|bare|liye|bare)(?: \w+){0,4}|kya hai (?:ye|yeh|yh)"
+    r"|(?:kaun|kon) (?:ho|hai|bol)\w*(?: \w+)?|which (?:order|parcel|product)|(?:kaun|kon)s[ai] (?:order|parcel|saman)|are you (?:a )?(?:bot|robot|real)|genuine|is this (?:a )?(?:scam|fraud|real|genuine)",
+    "(?:आप|तुम|यह|ये) (?:लोग )?(?:कौन|क्या|किस)(?: \\S+){0,3}|किस (?:बारे|चीज|लिए)(?: \\S+){0,3}|कौन सा (?:ऑर्डर|पार्सल)", "நீங்கள் யார்|யார் நீங்கள்|இது என்ன|எதைப் பற்றி|என்ன ஆர்டர்|எந்த ஆர்டர்")
+ASKS_WHERE = words(
+    r"where(?:'s| is)? (?:my|the) (?:order|parcel|package|delivery|product|item)|(?:order|parcel|saman|delivery)(?: \w+){0,2} (?:kahan|kaha|kidhar)(?: \w+)?|(?:kahan|kaha|kidhar) (?:hai|h) (?:mera|order|parcel)"
+    r"|when (?:will|is)(?: \w+){0,4} (?:come|arrive|coming|deliver\w*|reach)|(?:kab|kb) (?:tak )?(?:aa\w*|mile\w*|deliver\w*|ayega|pahuch\w*)|(?:order|parcel|delivery) status|track(?:ing)?",
+    "(?:ऑर्डर|पार्सल|सामान)(?: \\S+){0,2} (?:कहां|किधर)|कब (?:तक )?(?:आ|मिल)\\S*", "(?:பார்சல்|ஆர்டர்) எங்கே|எப்போது (?:வரு|கிடைக்)")
 HUMAN = words(
     r"(?:talk|speak|connect)(?: me)? (?:to|with) \w+(?: \w+)?|(?:human|real person|customer care|call me(?! (?:when|before|once|on|after|if))|executive|supervisor|manager)"
     r"|(?:kisi se|insaan se) baat|call (?:karo|kijiye|kar do)|baat (?:karni|karao|karwao)",
@@ -155,7 +173,7 @@ RECEIVED = words(
     r"(?:already|have|had) (?:received|got)|got (?:it|the (?:parcel|order)) already|(?:(?:parcel|order|saman) (?:to |toh )?mil|delivery (?:to |toh )?(?:mil|ho)) (?:gaya|gayi|chuka)",
     "(?:पार्सल|ऑर्डर|सामान|डिलीवरी) (?:तो )?(?:मिल|हो) (?:गया|गई|चुका)", "ஏற்கனவே (?:கிடைத்த|வந்த|வாங்கி)|கிடைத்துவிட்டது")
 YES = words(
-    r"yes+|yeah+|yea|yep+|yup+|yh|ya+|sure|ok+|okay+|oka+y|okau|oaky|oky|okey|okie|k|kk|correct|crct|right|ryt|confirm\w*|perfect|fine|done|great|works"
+    r"yes+|yeah+|yea|yep+|yup+|ya+|sure|ok+|okay+|oka+y|okau|oaky|oky|okey|okie|k|kk|correct|crct|right|ryt|confirm\w*|perfect|fine|done|great|works"
     r"|ha+n*|hn+|h[ao]+n* ?ji|hn+ ?ji|ji|ji ?ha+n*|sahi+|sahee|sahih|shi (?:hai|h|he)|the+kh?|thi+k|thk|thik|ti+k|teek|bilk[ua]l|pakka"
     r"|kar ?do|kar ?dijiye|kardo|krdo|kr do|chale?ga|zaroor|jaroor|aa+ma+m?|ama+m?|sari|seri|seringa",
     "हां|हा|हान|हाजी|जी|सही|सहि|ठीक|ठिक|बिल्कुल|बिलकुल|पक्का|ओके|ओक|यस|कर (?:दो|दीजिए)|चलेगा|जरूर", "ஆம்|ஆமா|சரி|ஓகே|உறுதி|எஸ்")
@@ -163,9 +181,10 @@ YES_EMOJI = re.compile("[👍👌✅🙏]")
 NO = words(
     r"no+|nope+|nop|nah+|not (?:correct|right|ok|okay|this|that)|wrong|incorrect|ga?la?t|change|na+hi+n?|nahee|" + NOT + r"|illai|illa|ila|thappu",
     "नहीं|नही|नहि|नही|ना|नो|गलत|बदल\\S*", "இல்லை|இல்ல|தவறு|தப்பு|மாற்ற|நோ")
+SHORT_YES = re.compile(r"\W*(?:yh|y|haa+)\W*")  # only alone: "yh" can also be "yeh" (this)
 SHORT_NO = re.compile(r"\W*(?:n+|na+)\W*")  # only alone: "bhej do na" is a request
 NOT_NO = re.compile(r"\bno (?:problem|issue|issues|worries|prob)\b|\b(?:house|flat|plot|door|h|room|ghar|makaan) no\b|\bkoi (?:baat|dikkat|problem) (?:nahi|nahin|nhi)\b")
-THANKS = words(r"thanks?|thank you|thx|ty|shukriya|dhanyav?wad|nandri", "धन्यवाद|शुक्रिया|थैंक\\S*", "நன்றி")
+THANKS = words(r"thanks?|thank ?(?:you|u)|thanku|thnx|thx|ty|tysm|shukriya|dhanyav?wad|nandri", "धन्यवाद|शुक्रिया|थैंक\\S*", "நன்றி")
 
 # --- days and slots ---
 
@@ -247,6 +266,8 @@ class Understanding:
     wants: bool = False
     address_wrong: bool = False
     undecided: bool = False
+    asks_what: bool = False   # who is writing, or about which order
+    asks_where: bool = False  # where the parcel is, or when it comes
     cash: bool = False
     any_day: bool = False
     human: bool = False
@@ -263,7 +284,7 @@ class Understanding:
     @property
     def clear(self) -> bool:
         return bool(self.has_choice or self.stop or self.abuse or self.money or self.wants or self.address_wrong
-                    or self.undecided or self.cash or self.human or self.received or self.thanks)
+                    or self.undecided or self.cash or self.asks_what or self.asks_where or self.human or self.received or self.thanks)
 
 
 def understand(text: str, today: date, city: str = "", expect: str = "") -> Understanding:
@@ -301,10 +322,13 @@ def understand(text: str, today: date, city: str = "", expect: str = "") -> Unde
         u.stop = False  # "stop calling and just deliver tomorrow"
     u.address_wrong = not u.address and bool(ADDRESS_WRONG.search(plain))
     u.undecided = bool(UNDECIDED.search(plain))
-    u.human, u.received = bool(HUMAN.search(DID_NOT_CALL.sub(" ", plain))), bool(RECEIVED.search(plain))
+    u.asks_what, u.asks_where = bool(ASKS_WHAT.search(plain)), bool(ASKS_WHERE.search(plain))
+    if u.asks_what:
+        u.abuse = False  # "is this a scam?" is a fair question
+    u.human, u.received = bool(HUMAN.search(DID_NOT_CALL.sub(" ", plain)) or NO_BOT.search(plain)), bool(RECEIVED.search(plain))
     said = NOT_NO.sub(" ", plain)
     u.no = bool(NO.search(said) or SHORT_NO.fullmatch(said))
-    u.yes = not u.no and (bool(YES.search(said)) or bool(YES_EMOJI.search(text)) or said != plain)
+    u.yes = not u.no and (bool(YES.search(said)) or bool(SHORT_YES.fullmatch(said)) or bool(YES_EMOJI.search(text)) or said != plain)
     u.thanks = bool(THANKS.search(plain))
     return u
 

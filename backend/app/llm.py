@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 log = logging.getLogger(__name__)
 
 Meaning = Literal["reschedule", "address_wrong", "pay_online", "pay_cash", "return_order", "wants_delivery", "stop_messages",
-                  "abuse", "discount_or_refund", "undecided", "wants_human", "already_received", "agrees", "disagrees",
+                  "abuse", "discount_or_refund", "undecided", "asks_what", "asks_where", "wants_human", "already_received", "agrees", "disagrees",
                   "off_topic", "unclear"]
 
 
@@ -54,7 +54,9 @@ Pick one meaning:
 - abuse: only insults or anger, with no request
 - discount_or_refund: asks for a lower price, money back or something free
 - undecided: needs to think, check or ask someone before answering
-- wants_human: asks for a person or a call
+- asks_what: asks who is writing, why, or about which order
+- asks_where: asks where the parcel is or when it will come
+- wants_human: asks for a person or a call, or does not want to talk to a bot
 - already_received: says the parcel has arrived
 - agrees / disagrees: a yes or no to the bot's last question
 - off_topic: not about this delivery

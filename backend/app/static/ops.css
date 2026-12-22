@@ -45,7 +45,7 @@
 .state.handoff { color: var(--act); }
 .state.waiting { color: var(--wait); }
 .state.agent, .state.resolved { color: var(--good); }
-.state.closed, .state.opted_out { color: var(--muted); }
+.state.closed, .state.opted_out, .state.resolved.rto { color: var(--muted); }
 
 .talk { grid-area: talk; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .talk .empty { margin: auto; color: var(--muted); }

@@ -165,6 +165,26 @@ TEXT = {
         "hi": "ठीक है, आराम से सोचिए। जब तय हो जाए, यहीं बता दीजिए।",
         "ta": "சரி, யோசித்து முடிவு செய்யுங்கள். முடிவு செய்ததும் இங்கே சொல்லுங்கள்.",
     },
+    "about_what": {
+        "en": "I am Dellivery's automated assistant. We are the courier for your {brand} order ({item}), and it has not been delivered yet.",
+        "hinglish": "Main Dellivery ka automated assistant hoon. Hum aapke {brand} order ({item}) ke courier hain, aur woh abhi deliver nahi hua hai.",
+        "hi": "मैं Dellivery का ऑटोमेटेड असिस्टेंट हूँ। हम आपके {brand} ऑर्डर ({item}) के कूरियर हैं, और वह अभी डिलीवर नहीं हुआ है।",
+        "ta": "நான் Dellivery-யின் தானியங்கி உதவியாளர். உங்கள் {brand} ஆர்டரின் ({item}) கூரியர் நாங்கள், அது இன்னும் டெலிவரி ஆகவில்லை.",
+    },
+    "about_where": {
+        "en": "Your {brand} order ({item}) has not been delivered yet, because the last attempt failed.",
+        "hinglish": "Aapka {brand} order ({item}) abhi deliver nahi hua hai, kyunki pichhli koshish safal nahi hui.",
+        "hi": "आपका {brand} ऑर्डर ({item}) अभी डिलीवर नहीं हुआ है, क्योंकि पिछली कोशिश सफल नहीं हुई।",
+        "ta": "உங்கள் {brand} ஆர்டர் ({item}) இன்னும் டெலிவரி ஆகவில்லை, ஏனெனில் கடைசி முயற்சி வெற்றி பெறவில்லை.",
+    },
+    "where_booked": {
+        "en": "Your delivery is booked for {day}, {slot}.", "hinglish": "Aapki delivery {day}, {slot} ke liye book hai.",
+        "hi": "आपकी डिलीवरी {day}, {slot} के लिए बुक है।", "ta": "உங்கள் டெலிவரி {day}, {slot} பதிவு செய்யப்பட்டுள்ளது.",
+    },
+    "where_returning": {
+        "en": "Your order is going back to the seller, as you confirmed.", "hinglish": "Aapka order seller ko wapas ja raha hai, jaisa aapne confirm kiya tha.",
+        "hi": "आपका ऑर्डर विक्रेता को वापस जा रहा है, जैसा आपने कन्फ़र्म किया था।", "ta": "நீங்கள் உறுதி செய்தபடி, உங்கள் ஆர்டர் விற்பனையாளருக்குத் திரும்பிச் செல்கிறது.",
+    },
     "ask_change": {
         "en": "No problem. What should we change?", "hinglish": "Koi baat nahi. Kya badalna hai?",
         "hi": "कोई बात नहीं। क्या बदलना है?", "ta": "பரவாயில்லை. எதை மாற்ற வேண்டும்?",

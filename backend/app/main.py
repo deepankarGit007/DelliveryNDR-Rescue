@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import os
 from contextlib import asynccontextmanager, suppress
 from datetime import timedelta
+from pathlib import Path
 from typing import Callable, Optional
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
@@ -66,8 +68,10 @@ def create_app(settings: Optional[Settings] = None, agent: Optional[Agent] = Non
         return response
 
     @app.get("/health")
-    async def health() -> dict[str, str]:
-        return {"status": "ok"}
+    async def health() -> dict[str, Optional[str]]:
+        folder = Path(settings.database_path).resolve().parent
+        kept = any(os.path.ismount(p) for p in (folder, *folder.parents) if p != Path(p.anchor))
+        return {"status": "ok", "storage": "volume" if kept else "local folder", "data_since": agent.store.data_since()}
 
     app.include_router(chat_routes(agent, connections, settings.demo_page))
     if settings.ops_username and settings.ops_password:

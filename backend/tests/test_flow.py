@@ -138,7 +138,8 @@ def test_eval_endpoints_need_the_flag_and_a_real_shipment():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=off), base_url="http://app") as http:
             body = {"awb": "AWB0", "tms_api_key": "k"}
             assert (await http.post("/api/eval/conversations", json=body)).status_code == 404
-            assert (await http.get("/health")).json() == {"status": "ok"}
+            health = (await http.get("/health")).json()
+            assert health["status"] == "ok" and health["data_since"] is None
         p = Player(NOW)
         body["awb"] = "NOPE"
         assert (await p.http.post("/api/eval/conversations", json=body)).status_code == 404

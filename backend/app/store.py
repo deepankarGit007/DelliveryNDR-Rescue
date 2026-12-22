@@ -63,6 +63,7 @@ class Conversation:
     reminded: bool = False
     source: str = "feed"  # feed, demo or eval
     agent: str = ""       # who at the desk has taken over; the bot stays silent meanwhile
+    booked: dict[str, str] = field(default_factory=dict)  # the slot last saved in the TMS
     resolved_at: str = "" # first change saved in the TMS
     account: str = ""     # which TMS account, for eval; "" is our own
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
@@ -159,6 +160,10 @@ class Store:
         """Number of AI calls and what they cost in rupees."""
         row = self._db.execute("SELECT COUNT(*) AS calls, COALESCE(SUM(rupees), 0) AS cost FROM llm_calls").fetchone()
         return row["calls"], row["cost"]
+
+    def data_since(self) -> Optional[str]:
+        """When the oldest conversation started. It must not jump forward after a deploy."""
+        return self._db.execute("SELECT MIN(created_at) FROM conversations").fetchone()[0]
 
     def now(self) -> str:
         return self._now()

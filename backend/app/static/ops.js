@@ -104,7 +104,7 @@ function drawRows(data) {
   $("rows").replaceChildren(...data.rows.map((r) => {
     const button = el("button", { type: "button" },
       el("span", { className: "name" }, r.customer), el("span", { className: "when" }, ago(r.updated_at)),
-      el("span", {}, `${r.brand}, ${REASONS[r.reason] || r.reason}`), el("span", { className: `state ${r.state}` }, stateText(r)),
+      el("span", {}, `${r.brand}, ${REASONS[r.reason] || r.reason}`), el("span", { className: `state ${r.state} ${r.outcome}` }, stateText(r)),
       el("span", { className: "last" }, (speaker[r.last_sender] || "") + r.last_text));
     button.dataset.id = r.id;
     if (r.id === openId) button.setAttribute("aria-current", "true");
@@ -209,12 +209,13 @@ function drawChat(data, force) {
     foot.append(el("p", {}, readOnly ? "This is an automated test. It is read-only."
       : data.state === "opted_out" ? "The customer said STOP. Nobody can message them."
       : data.agent ? `${data.agent} is handling this chat.` : data.state === "handoff" ? "This chat is waiting for a person. Take over to reply."
+      : ["resolved", "closed"].includes(data.state) ? "This chat is finished. The bot answers if the customer writes again."
       : "The bot is handling this chat. Take over to reply yourself."));
   }
   $("talk").replaceChildren(
     el("div", { className: "head" },
       button("Back", "quiet back", () => { $("desk").classList.remove("reading"); openId = ""; }),
-      el("h2", {}, data.customer.name), el("span", { className: `state ${data.state}` }, stateText(data)), buttons),
+      el("h2", {}, data.customer.name), el("span", { className: `state ${data.state} ${data.outcome}` }, stateText(data)), buttons),
     list, foot);
   list.scrollTop = list.scrollHeight;
   if (hadFocus) $("reply")?.focus();
@@ -255,7 +256,8 @@ function drawParcel(d) {
     el("p", {}, `${d.brand}: ${d.items.join(", ")}`),
     el("p", {}, `₹${d.cod_amount} cash on delivery`),
     el("p", {}, `Attempt ${d.attempt_no} failed ${clock(d.attempted_at)}`),
-    el("p", {}, `${REASONS[d.reason] || d.reason}${d.remark ? `: ${d.remark}` : ""}`),
+    el("p", {}, `Reason: ${REASONS[d.reason] || d.reason}`),
+    d.remark ? el("p", { className: "muted" }, `Courier's note: ${d.remark}`) : "",
     el("h3", {}, "Customer"),
     el("p", {}, `${d.customer.name}, ${LANGUAGES[d.language]}`),
     el("p", {}, d.customer.phone),
@@ -271,7 +273,7 @@ function drawParcel(d) {
   close.addEventListener("click", () => $("desk").classList.remove("show-parcel"));
   parts.unshift(close);
   const top = $("parcel").scrollTop;
-  $("parcel").replaceChildren(...parts);
+  $("parcel").replaceChildren(...parts.filter(Boolean));
   $("parcel").hidden = false;
   if (sameChat) {
     open.forEach((name) => { const x = document.querySelector(`#parcel details[data-name="${name}"]`); if (x) x.open = true; });

@@ -228,6 +228,7 @@ class Agent:
         u.refuse, u.prepaid = guess.meaning == "return_order", guess.meaning == "pay_online"
         u.cash = guess.meaning == "pay_cash"
         u.wants, u.received = guess.meaning == "wants_delivery", guess.meaning == "already_received"
+        u.asks_what, u.asks_where = guess.meaning == "asks_what", guess.meaning == "asks_where"
         u.address_wrong, u.undecided = guess.meaning == "address_wrong", guess.meaning == "undecided"
         if guess.meaning in ("reschedule", "wants_delivery", "pay_online", "pay_cash"):
             u.day = today + timedelta(days=guess.day_offset) if guess.day_offset >= 0 else None
@@ -243,6 +244,9 @@ class Agent:
         new_choice = u.has_choice
         if c.status in ("closed", "handoff") and not new_choice:
             return []  # said goodbye, or the desk has it
+        if u.human and not (u.day or u.slot or u.address):
+            # Before "I don't want": they may not want the bot, not the parcel.
+            return self._hand_off(c, "asked for a person", self._say(c, "handoff"))
         if u.received:
             return self._hand_off(c, "says it was delivered", self._say(c, "handoff"))
 
@@ -283,8 +287,8 @@ class Agent:
             if c.confirming:
                 return [self._say(c, "no_promise_short") + " " + self._read_back(c)]
             return [self._say(c, "no_promise")]
-        if u.human:
-            return self._hand_off(c, "asked for a person", self._say(c, "handoff"))
+        if u.asks_what or u.asks_where:
+            return self._explain(c, u)
 
         if u.address_wrong:
             c.draft, c.confirming, c.asked = {}, False, "address"
@@ -313,6 +317,22 @@ class Agent:
         if u.yes:
             return [self._opening(c)]
         return self._unclear(c)
+
+    def _explain(self, c: Conversation, u: Understanding) -> list[str]:
+        """Answer the question first, then come back to the delivery."""
+        n = c.ndr
+        order = {"brand": n["brand"], "item": n["items"][0]["name"] if n["items"] else n["awb"]}
+        texts = [] if not u.asks_what else [self._say(c, "about_what", **order)]
+        if c.outcome == "rto":
+            return self._join(texts + [self._say(c, "where_returning")])
+        if c.outcome == "reattempt" and c.booked:
+            return self._join(texts + [self._say(c, "where_booked", **self._slot_words(c, c.booked))])
+        if not texts:
+            texts = [self._say(c, "about_where", **order)]
+        question = (self._read_back(c) if c.confirming
+                    else self._ask_day(c) if c.done or c.ndr["reason_code"] in ("CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED")
+                    else self._opening(c))
+        return self._join(texts + [question])
 
     def _changes(self, c: Conversation, u: Understanding) -> bool:
         """Whether a message says something different from the draft that was read back."""
@@ -458,6 +478,8 @@ class Agent:
                 self.store.add_event(c.awb_key, "TMS_NOT_CONFIRMED", action)
                 return said + self._hand_off(c, f"{action} not confirmed", self._say(c, "not_saved"))
             c.done.append(action)
+            if action == "reattempt":
+                c.booked = {"day": payload["date"], "slot": payload["slot"]}
             c.resolved_at = c.resolved_at or self.store.now()
             self.store.add_event(c.awb_key, "TMS_" + action.upper(), self._event_detail(action, payload))
             said.append(self._done_text(c, action, result))

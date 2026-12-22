@@ -56,3 +56,5 @@ flowchart LR
 24. **"Rescued" is counted before delivery.** The sandbox never reports a delivery, so rescued means the parcel is not being returned: booked, address fixed or paid online. A real rollout must count delivered parcels.
 25. **A warning, not a block, on desk messages about money.** The desk must be able to write "we cannot give a discount", so a message that mentions one needs a second click.
 26. **One shared desk login.** Enough for a pilot demo. A real rollout needs a login per person.
+27. **The volume always wins.** On Railway the database goes to the mounted volume even if `DATABASE_URL` says otherwise, because losing it would forget who said STOP. `/health` shows whether storage is a volume and since when there is data.
+28. **Answer, then ask.** "Who is this?" and "where is my parcel?" get a real answer before the bot returns to the delivery. Asking for a person comes before "I don't want", which may be about the bot and not the parcel.

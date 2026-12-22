@@ -84,3 +84,57 @@ def test_every_way_of_saying_stop(text):
 ])
 def test_not_a_stop(text):
     assert talk(text)[0].writes == []
+
+
+@pytest.mark.parametrize("text", [
+    "i dont want to talk to a bot", "mujhe bot se baat nahi karni", "I don't want to chat with a machine", "agent chahiye",
+    "mujhe real insaan se baat krna hai", "no bots please", "i need a human", "मुझे बॉट से बात नहीं करनी",
+])
+def test_not_wanting_the_bot_is_not_refusing_the_parcel(text):
+    for reason in (R, N):
+        p, replies = talk(text, reason=reason)
+        assert p.status == "handoff" and p.writes == [] and "return" not in replies[0]
+
+
+@pytest.mark.parametrize("text", ["i dont want to wait", "i dont want to share my address", "I don't want to pay cash"])
+def test_other_things_people_do_not_want(text):
+    assert "going back" not in talk(text, "yes", reason=R)[1][1] and talk(text, "yes", reason=R)[0].writes in ([], )
+
+
+@pytest.mark.parametrize("text", ["i dont want this pracel", "i don't want to receive it", "I do not want it"])
+def test_still_a_refusal(text):
+    assert short(talk(text, "yes", reason=R)[0]) == [RTO]
+
+
+@pytest.mark.parametrize("text, language", [
+    ("kis chiz ke regarding hai yh message?", "hinglish"), ("who is this", "en"), ("aap kaun ho", "hinglish"), ("yeh kya hai", "hinglish"),
+    ("why are you messaging me", "en"), ("is this a scam?", "en"), ("are you a bot", "en"), ("यह किस बारे में है", "hi"), ("நீங்கள் யார்", "ta"),
+])
+def test_says_who_we_are_and_which_order(text, language):
+    p, replies = talk(text, language=language)
+    assert "Dellivery" in replies[0] and "Plum" in replies[0] and "Kurta" in replies[0] and p.status == "open"
+
+
+@pytest.mark.parametrize("text", ["where is my order", "mera parcel kahan hai", "kab aayega mera order", "मेरा ऑर्डर कहाँ है", "என் பார்சல் எங்கே"])
+def test_says_where_the_parcel_is(text):
+    before = talk(text)[1][0]
+    booked = talk("tomorrow evening", "yes", text)[1][2]
+    returned = talk("return it", "yes", text)[1][2]
+    assert "Plum" in before and "23" in booked and len({before, booked, returned}) == 3
+
+
+def test_a_question_does_not_lose_the_choice():
+    assert short(talk("tomorrow evening", "who is this?", "yes")[0]) == [("reattempt", WED, "evening")]
+
+
+def test_thanks_gets_an_answer():
+    for text in ("thankyou", "okay thanks", "thanku bhai"):
+        assert talk("tomorrow evening", "yes", text)[1][2]
+
+
+@pytest.mark.parametrize("text, writes", [
+    ("वापस लेकर जाइए", [RTO]), ("वापस भेजवा दो", [RTO]), ("लौटाना है", [RTO]), ("मेरा ऑनलाइन पेमेंट कर दो", [PREPAID]),
+    ("मैसेज भेजना बंद कर दो", [OPT_OUT]), ("மெசேஜ்களை அனுப்ப வேண்டாம்", [OPT_OUT]),
+])
+def test_word_endings_in_hindi_and_tamil(text, writes):
+    assert short(talk(text, "हाँ", language="hi")[0]) == writes
