@@ -15,8 +15,8 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 | ID | Feature | Status |
 |---|---|---|
 | M1 | Discovery note | Done |
-| M2 | TMS integration: retries, rate limit, pagination, idempotent writes | Built and tested: client and write ledger (31 tests), plus `scripts/live_check.py` for the real sandbox. The poller that starts conversations comes with M3 |
-| M3 | Conversation agent | In progress: rules in 4 languages, conversation flow, eval endpoints and AI fallback are built. Next: automatic reminders, web chat |
+| M2 | TMS integration: retries, rate limit, pagination, idempotent writes | Done: client, write ledger and poller. `scripts/live_check.py` checks the client on the real sandbox |
+| M3 | Conversation agent | Done: rules in 4 languages, AI fallback, one reminder, web chat page, eval endpoints |
 | M4 | Write-back and timeline | In progress: all write-backs work and events are recorded; no screen for them yet |
 | M5 | Ops console | Not started |
 | M6 | Safety: PII masking, no promises, STOP | In progress: masking before AI calls, fixed replies and STOP work; needs a full review at the end |
@@ -35,8 +35,10 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest
 python -m evals.run            # score the 300 sample conversations
-uvicorn app.main:app           # http://127.0.0.1:8000/health
+python -m uvicorn --factory app.main:create_app   # open http://127.0.0.1:8000
 ```
+
+The start page creates a test NDR and opens the customer's chat. While the app runs it also contacts fresh NDRs in your sandbox between 8 am and 9 pm IST; set `POLL_SECONDS=0` to stop that.
 
 Run one worker only; see [ARCHITECTURE.md](ARCHITECTURE.md).
 

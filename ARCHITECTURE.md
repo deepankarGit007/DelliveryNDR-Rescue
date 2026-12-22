@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the TMS client, write ledger, conversation agent (`backend/app/agent`), LLM fallback (`backend/app/llm.py`) and eval endpoints are built. The poller, web chat and ops console are still design.
+Status: the TMS client, write ledger, conversation agent (`backend/app/agent`), LLM fallback (`backend/app/llm.py`), poller and reminders (`backend/app/worker.py`), web chat (`backend/app/web.py`) and eval endpoints are built. The ops console is still design.
 
 ## Diagram
 
@@ -44,3 +44,8 @@ flowchart LR
 12. **Opt-out is per shipment for now.** Sandbox NDRs share phone numbers, so blocking by phone would silence other test customers. A real rollout must block by phone.
 13. **The LLM only labels.** It sees one masked message and picks a meaning from a fixed list. Its guess is read back, and only the customer's own clear yes writes to the TMS. The exception is a guessed "stop", which is obeyed at once. If the model is slow or down, the bot asks again instead.
 14. **Masking is best effort.** Known details, phone numbers, long numbers, emails, UPI ids, stated names and places are replaced. A number spelled out in words would get through.
+15. **Fresh NDRs only.** The poller contacts NDRs from the last 24 hours, every 5 minutes, from 8 am to 9 pm. Older ones are the desk's existing backlog. NDRs that fail in the evening wait until morning, so they miss the 30-minute target; night messages would be worse.
+16. **The chat link is the key.** Customers do not log in. The link holds a random 128-bit id, and the page shows no phone number, and no address unless the bot is reading one back.
+17. **Plain HTML and JavaScript.** No build step and one server to deploy. The page asks for new messages every 3 seconds, which is simpler than WebSockets and fast enough for a pilot.
+18. **A right pincode can still be unserved.** The TMS decides where we deliver. If the customer confirms such a pincode, the desk takes over instead of the bot asking again.
+19. **Spelling is handled in the rules.** Stretched words ("haaaan"), short forms ("hn", "krdo") and one-letter slips in common words are accepted. An unclear "hmm" is never taken as a yes.
