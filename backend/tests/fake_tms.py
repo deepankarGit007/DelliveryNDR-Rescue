@@ -60,6 +60,12 @@ class FakeTMS(httpx.AsyncBaseTransport):
             more = page * size < len(rows)
             return {"data": rows[(page - 1) * size: page * size], "page": page, "per_page": size,
                     "total": len(rows), "next_page": page + 1 if more else None}
+        if request.url.path == "/v1/sandbox/ndr":
+            body, row = json.loads(request.content), ndr(len(self.ndrs))
+            row["reason_code"] = body["reason_code"]
+            row["customer"]["preferred_language"] = body["language"]
+            self.ndrs.append(row)
+            return row
         key = request.headers.get("Idempotency-Key")
         if key in self._by_key:
             return self._by_key[key]

@@ -108,6 +108,11 @@ class TMSClient:
         path = f"/v1/pincodes/{quote(pincode, safe='')}"
         return _parse(PincodeCheck, await self._request("GET", path, "check_pincode"), "check_pincode")
 
+    async def create_test_ndr(self, reason_code: str, language: str) -> NDR:
+        """Sandbox only. A lost reply can leave an extra test NDR behind, which is harmless."""
+        body = {"reason_code": reason_code, "language": language, "customer_name": "Test Customer"}
+        return _parse(NDR, await self._request("POST", "/v1/sandbox/ndr", "create_test_ndr", json=body), "create_test_ndr")
+
     # --- writes ---
 
     async def schedule_reattempt(

@@ -1,17 +1,23 @@
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
+from datetime import timedelta
 from typing import Callable, Optional
 
-from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .agent.flow import Agent
 from .config import Settings, load_settings
+from .connections import Connections
 from .ledger import WriteLedger
 from .llm import LLM
 from .store import Store
 from .tms import TMSClient, TMSRejected, TMSUnavailable
+from .web import STATIC, chat_routes
+from .worker import Worker
 
 
 class StartRequest(BaseModel):
@@ -30,52 +36,66 @@ def create_app(settings: Optional[Settings] = None, agent: Optional[Agent] = Non
         # Without a key the bot still works, on rules alone.
         llm = LLM(settings.llm_api_key, settings.llm_model, settings.llm_base_url) if settings.llm_api_key else None
         agent = Agent(Store(settings.database_path), WriteLedger(settings.database_path), llm=llm)
-    make_tms = make_tms or (lambda key: TMSClient(settings.tms_base_url, key))
-    clients: dict[str, TMSClient] = {}
+    connections = Connections(make_tms or (lambda key: TMSClient(settings.tms_base_url, key)), settings.tms_api_key)
+    worker = Worker(agent, connections, poll_seconds=settings.poll_seconds,
+                    contact_within=timedelta(hours=settings.contact_within_hours),
+                    reminder_after=timedelta(minutes=settings.reminder_minutes))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        task = asyncio.create_task(worker.run())
         yield
-        for client in clients.values():
-            await client.aclose()
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        await connections.aclose()
         if agent.llm:
             await agent.llm.aclose()
 
     app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
 
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        if not request.url.path.startswith("/docs"):
+            response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+        response.headers["Referrer-Policy"] = "no-referrer"  # chat links must not leak to the payment site
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    app.include_router(chat_routes(agent, connections, settings.demo_page))
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
     if settings.eval_hooks:
-        app.include_router(eval_routes(agent, clients, make_tms))
+        app.include_router(eval_routes(agent, connections))
     return app
 
 
-def eval_routes(agent: Agent, clients: dict[str, TMSClient], make_tms: Callable[[str], TMSClient]) -> APIRouter:
+def eval_routes(agent: Agent, connections: Connections) -> APIRouter:
     router = APIRouter(prefix="/api/eval")
-    # Keys stay in memory only, so a conversation cannot continue after a restart.
-    key_of: dict[str, str] = {}
 
     @router.post("/conversations")
     async def start(body: StartRequest) -> dict:
-        tms = clients.get(body.tms_api_key) or clients.setdefault(body.tms_api_key, make_tms(body.tms_api_key))
         try:
-            ndr = await tms.get_ndr(body.awb)
+            ndr = await connections.client(body.tms_api_key).get_ndr(body.awb)
         except TMSRejected as exc:
             raise HTTPException(401 if exc.status in (401, 403) else 404, "The TMS refused this key or AWB")
         except TMSUnavailable:
             raise HTTPException(503, "The TMS is not answering")
         if ndr is None:
             raise HTTPException(404, "No NDR for this AWB")
-        conversation, texts = agent.start(ndr)
-        key_of[conversation.id] = body.tms_api_key
+        conversation, texts = agent.start(ndr, "eval")
+        connections.bind(conversation, body.tms_api_key)
         return {"conversation_id": conversation.id, "messages": [{"text": t} for t in texts]}
 
     @router.post("/conversations/{conversation_id}/messages")
     async def message(conversation_id: str, body: MessageRequest) -> dict:
-        key = key_of.get(conversation_id)
-        texts = await agent.reply(conversation_id, body.text, clients[key]) if key else None
+        c = agent.store.load(conversation_id)
+        tms = connections.of(c) if c and c.source == "eval" else None
+        texts = await agent.reply(conversation_id, body.text, tms) if tms else None
         if texts is None:
             raise HTTPException(404, "No such conversation")
         return {"messages": [{"text": t} for t in texts]}

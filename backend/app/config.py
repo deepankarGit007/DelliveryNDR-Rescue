@@ -12,6 +12,11 @@ class Settings:
     tms_base_url: str
     database_path: str
     eval_hooks: bool
+    tms_api_key: str = field(default="", repr=False)  # for the poller and the demo page
+    poll_seconds: int = 0  # 0 turns the poller off
+    contact_within_hours: int = 24
+    reminder_minutes: int = 120
+    demo_page: bool = False
     llm_api_key: str = field(default="", repr=False)
     llm_model: str = ""
     llm_base_url: str = "https://api.sarvam.ai/v1"
@@ -26,10 +31,19 @@ def load_settings() -> Settings:
                 key, value = line.split("=", 1)
                 values[key.strip()] = value.strip().strip("\"'")
     values.update(os.environ)
+
+    def flag(name: str, default: str) -> bool:
+        return (values.get(name) or default).lower() in ("1", "true", "yes")
+
     return Settings(
         tms_base_url=values.get("TMS_BASE_URL") or "https://d2fx6o52qv8n2b.cloudfront.net",
         database_path=(values.get("DATABASE_URL") or "sqlite:///./ndr.db").removeprefix("sqlite:///"),
-        eval_hooks=values.get("EVAL_HOOKS_ENABLED", "").lower() in ("1", "true", "yes"),
+        eval_hooks=flag("EVAL_HOOKS_ENABLED", "false"),
+        tms_api_key=values.get("TMS_API_KEY", ""),
+        poll_seconds=int(values.get("POLL_SECONDS") or 300),
+        contact_within_hours=int(values.get("CONTACT_WITHIN_HOURS") or 24),
+        reminder_minutes=int(values.get("REMINDER_MINUTES") or 120),
+        demo_page=flag("DEMO_PAGE_ENABLED", "true"),
         llm_api_key=values.get("LLM_API_KEY", ""),
         llm_model=values.get("LLM_MODEL") or "sarvam-105b",
         llm_base_url=values.get("LLM_BASE_URL") or "https://api.sarvam.ai/v1",

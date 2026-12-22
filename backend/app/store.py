@@ -5,8 +5,8 @@ import json
 import sqlite3
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Optional
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     updated_at TEXT NOT NULL,
     data TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS conversations_ndr ON conversations (ndr_id);
 CREATE INDEX IF NOT EXISTS conversations_awb ON conversations (awb);
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY,
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     rupees REAL NOT NULL,
     at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS messages_conversation ON messages (conversation_id);
 CREATE INDEX IF NOT EXISTS timeline_awb ON timeline_events (awb);
 """
 
@@ -57,26 +59,36 @@ class Conversation:
     done: list[str] = field(default_factory=list)  # actions written to the TMS
     unclear: int = 0
     bad_pincodes: int = 0
+    unserved: str = ""  # a real pincode the TMS does not deliver to
     reminded: bool = False
+    source: str = "feed"  # feed, demo or eval
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    @property
+    def waiting(self) -> bool:
+        """The customer still has to answer. After an address or payment change, that is the day."""
+        return self.status == "open" or (
+            self.status == "resolved" and self.asked == "day" and not {"reattempt", "rto"} & set(self.done))
 
 
 class Store:
-    def __init__(self, path: str):
-        self._db = sqlite3.connect(path, isolation_level=None)
+    def __init__(self, path: str, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)):
+        self._clock = clock
+        self._db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
+        self._db.execute("PRAGMA journal_mode = WAL")
+        self._db.execute("PRAGMA synchronous = NORMAL")
         self._db.executescript(SCHEMA)
+
+    def _now(self, ago: timedelta = timedelta()) -> str:
+        return (self._clock() - ago).astimezone(timezone.utc).isoformat(timespec="milliseconds")
 
     def save(self, c: Conversation) -> None:
         data = {k: v for k, v in vars(c).items() if k not in ("id", "status")}
         self._db.execute(
             "INSERT INTO conversations VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET "
             "status = excluded.status, updated_at = excluded.updated_at, data = excluded.data",
-            (c.id, c.ndr["ndr_id"], c.ndr["awb"], c.status, _now(), _now(),
+            (c.id, c.ndr["ndr_id"], c.ndr["awb"], c.status, self._now(), self._now(),
              json.dumps(data, ensure_ascii=False)))
 
     def load(self, conversation_id: str) -> Optional[Conversation]:
@@ -84,22 +96,39 @@ class Store:
             "SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
         return Conversation(id=row["id"], status=row["status"], **json.loads(row["data"])) if row else None
 
+    def latest_for_ndr(self, ndr_id: str) -> Optional[str]:
+        """Id of the newest conversation about an NDR."""
+        row = self._db.execute(
+            "SELECT id FROM conversations WHERE ndr_id = ? ORDER BY rowid DESC LIMIT 1", (ndr_id,)).fetchone()
+        return row["id"] if row else None
+
+    def silent_for(self, time: timedelta) -> list[str]:
+        """Ids of conversations with no activity for this long that may still need an answer."""
+        return [r["id"] for r in self._db.execute(
+            "SELECT id FROM conversations WHERE status IN ('open', 'resolved') AND updated_at <= ? "
+            "AND (status = 'open' OR json_extract(data, '$.asked') = 'day') ORDER BY updated_at",
+            (self._now(time),))]
+
     def opted_out(self, awb: str) -> bool:
         return self._db.execute(
             "SELECT 1 FROM conversations WHERE awb = ? AND status = 'opted_out'", (awb,)).fetchone() is not None
 
     def add_message(self, conversation_id: str, sender: str, text: str) -> None:
         self._db.execute("INSERT INTO messages (conversation_id, sender, text, at) VALUES (?, ?, ?, ?)",
-                         (conversation_id, sender, text, _now()))
+                         (conversation_id, sender, text, self._now()))
 
     def messages(self, conversation_id: str) -> list[dict[str, Any]]:
         return [dict(r) for r in self._db.execute(
-            "SELECT sender, text, at FROM messages WHERE conversation_id = ? ORDER BY id", (conversation_id,))]
+            "SELECT id, sender, text, at FROM messages WHERE conversation_id = ? ORDER BY id", (conversation_id,))]
 
     def add_llm_call(self, conversation_id: str, prompt_tokens: int, completion_tokens: int, rupees: float) -> None:
         self._db.execute(
             "INSERT INTO llm_calls (conversation_id, prompt_tokens, completion_tokens, rupees, at) VALUES (?, ?, ?, ?, ?)",
-            (conversation_id, prompt_tokens, completion_tokens, rupees, _now()))
+            (conversation_id, prompt_tokens, completion_tokens, rupees, self._now()))
+
+    def llm_calls_today(self) -> int:
+        return self._db.execute(
+            "SELECT COUNT(*) FROM llm_calls WHERE at > ?", (self._now(timedelta(days=1)),)).fetchone()[0]
 
     def llm_cost(self) -> tuple[int, float]:
         """Number of AI calls and what they cost in rupees."""
@@ -108,7 +137,7 @@ class Store:
 
     def add_event(self, awb: str, event: str, detail: str = "") -> None:
         self._db.execute("INSERT INTO timeline_events (awb, event, detail, at) VALUES (?, ?, ?, ?)",
-                         (awb, event, detail, _now()))
+                         (awb, event, detail, self._now()))
 
     def timeline(self, awb: str) -> list[dict[str, Any]]:
         return [dict(r) for r in self._db.execute(

@@ -41,7 +41,7 @@ class WriteLedger:
     """Used by one process; writes for the same NDR run one at a time."""
 
     def __init__(self, path: str):
-        self._db = sqlite3.connect(path, isolation_level=None)
+        self._db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.execute(SCHEMA)
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -63,14 +63,15 @@ class WriteLedger:
             "SELECT DISTINCT ndr_id FROM write_ledger WHERE status = 'pending' ORDER BY id")
         return [row["ndr_id"] for row in rows]
 
-    async def resume(self, tms: TMSClient, ndr_id: str) -> None:
-        """Finish what was left pending for an NDR, for example after a restart."""
+    async def resume(self, tms: TMSClient, ndr_id: str) -> list[str]:
+        """Finish what was left pending for an NDR. Returns the actions that went through."""
         async with self._locks[ndr_id]:
             rows = self._db.execute(
                 "SELECT * FROM write_ledger WHERE ndr_id = ? AND status = 'pending' ORDER BY id",
                 (ndr_id,)).fetchall()
             for row in rows:
                 await self._send(tms, row)
+            return [row["action"] for row in rows]
 
     def _decide(self, ndr_id: str, awb: str, action: str, payload: dict[str, Any]) -> sqlite3.Row:
         group, body = GROUPS[action], json.dumps(payload, sort_keys=True, ensure_ascii=False)

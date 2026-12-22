@@ -99,10 +99,10 @@ TEXT = {
         "ta": "பின்கோடு {pincode} சரியானதல்ல. சரியான 6 இலக்க பின்கோடு அனுப்புங்கள்.",
     },
     "unserved_pincode": {
-        "en": "We do not deliver to pincode {pincode}. Please check it, or send another address.",
-        "hinglish": "Pincode {pincode} par hum deliver nahi karte. Ek baar check kijiye, ya doosra address bhejiye.",
-        "hi": "पिनकोड {pincode} पर हम डिलीवरी नहीं करते। कृपया जाँच लें, या दूसरा पता भेजिए।",
-        "ta": "பின்கோடு {pincode}-க்கு நாங்கள் டெலிவரி செய்வதில்லை. சரிபார்க்கவும், அல்லது வேறு முகவரி அனுப்புங்கள்.",
+        "en": "We do not deliver to pincode {pincode} yet. If this pincode is right, reply YES and our support team will help. If not, send the correct one.",
+        "hinglish": "Pincode {pincode} par hum abhi deliver nahi karte. Agar yeh sahi hai to HAAN likhein, hamari support team madad karegi. Agar galat hai to sahi pincode bhejiye.",
+        "hi": "पिनकोड {pincode} पर हम अभी डिलीवरी नहीं करते। अगर यह सही है तो हाँ लिखें, हमारी सपोर्ट टीम मदद करेगी। अगर गलत है तो सही पिनकोड भेजिए।",
+        "ta": "பின்கோடு {pincode}-க்கு நாங்கள் இப்போது டெலிவரி செய்வதில்லை. இது சரி என்றால் ஆம் என்று எழுதுங்கள், எங்கள் சப்போர்ட் குழு உதவும். தவறு என்றால் சரியான பின்கோடு அனுப்புங்கள்.",
     },
     "ask_address": {
         "en": "Please send your correct address: house number and street, a landmark and the 6-digit pincode.",
@@ -158,6 +158,12 @@ TEXT = {
         "hinglish": "Ho gaya. Order seller ko wapas ja raha hai. Aapko kuch nahi karna hai.",
         "hi": "हो गया। ऑर्डर विक्रेता को वापस जा रहा है। आपको कुछ नहीं करना है।",
         "ta": "முடிந்தது. ஆர்டர் விற்பனையாளருக்குத் திரும்பிச் செல்கிறது. நீங்கள் எதுவும் செய்ய வேண்டியதில்லை.",
+    },
+    "take_time": {
+        "en": "Sure, take your time. Tell us here once you have decided.",
+        "hinglish": "Theek hai, aaram se sochiye. Jab decide ho jaye, yahin bata dijiye.",
+        "hi": "ठीक है, आराम से सोचिए। जब तय हो जाए, यहीं बता दीजिए।",
+        "ta": "சரி, யோசித்து முடிவு செய்யுங்கள். முடிவு செய்ததும் இங்கே சொல்லுங்கள்.",
     },
     "ask_change": {
         "en": "No problem. What should we change?", "hinglish": "Koi baat nahi. Kya badalna hai?",

@@ -17,8 +17,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 log = logging.getLogger(__name__)
 
-Meaning = Literal["reschedule", "address_wrong", "pay_online", "return_order", "wants_delivery", "stop_messages",
-                  "abuse", "discount_or_refund", "wants_human", "already_received", "agrees", "disagrees",
+Meaning = Literal["reschedule", "address_wrong", "pay_online", "pay_cash", "return_order", "wants_delivery", "stop_messages",
+                  "abuse", "discount_or_refund", "undecided", "wants_human", "already_received", "agrees", "disagrees",
                   "off_topic", "unclear"]
 
 
@@ -47,16 +47,18 @@ Pick one meaning:
 - reschedule: gives or hints at a day or time for delivery
 - address_wrong: moved house, or the address on file is wrong or incomplete
 - pay_online: has no cash, or wants to pay by UPI, card, scan or link
+- pay_cash: wants to pay cash, or keep cash on delivery
 - return_order: does not want or need the parcel, will not accept it, or did not order it
 - wants_delivery: wants the parcel but gives no day or time
 - stop_messages: wants no more messages, or wants their number removed
 - abuse: only insults or anger, with no request
 - discount_or_refund: asks for a lower price, money back or something free
+- undecided: needs to think, check or ask someone before answering
 - wants_human: asks for a person or a call
 - already_received: says the parcel has arrived
 - agrees / disagrees: a yes or no to the bot's last question
 - off_topic: not about this delivery
-- unclear: undecided, or you are not sure
+- unclear: you are not sure
 
 day_offset: days from today, or -1 if no day is given. {days}
 slot: morning (before 12), afternoon (12 to 4), evening (after 4, including night), or none if no time is given.

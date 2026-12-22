@@ -24,7 +24,11 @@ from .understand import Understanding, understand
 NOTE = "Chosen by the customer on chat"
 TAMIL_CITIES = {"chennai", "coimbatore"}
 HINDI_BELT = {"delhi", "lucknow", "patna", "jaipur"}
+# First three digits of the pilot cities' pincodes.
+CITY_OF_PINCODE = {"110": "Delhi", "226": "Lucknow", "302": "Jaipur", "400": "Mumbai", "411": "Pune", "500": "Hyderabad",
+                   "560": "Bengaluru", "600": "Chennai", "641": "Coimbatore", "800": "Patna"}
 MAX_UNCLEAR = 3
+MAX_LLM_CALLS_A_DAY = 1000  # about ₹5; the chat page is public
 MAX_BAD_PINCODES = 3
 
 
@@ -44,8 +48,8 @@ class Agent:
 
     # --- entry points; each returns the texts to send ---
 
-    def start(self, ndr: NDR) -> tuple[Conversation, list[str]]:
-        c = Conversation(ndr=ndr.model_dump(mode="json"), language=first_language(ndr))
+    def start(self, ndr: NDR, source: str = "feed") -> tuple[Conversation, list[str]]:
+        c = Conversation(ndr=ndr.model_dump(mode="json"), language=first_language(ndr), source=source)
         if self.store.opted_out(ndr.awb):
             c.status = "opted_out"
             self.store.save(c)
@@ -69,7 +73,7 @@ class Agent:
                 return []
             u = understand(text[:1000], self.now().date(), c.ndr["address"]["city"], c.asked)
             c.language = u.language or c.language
-            if self.llm and self._puzzling(c, u, text):
+            if self.llm and self._puzzling(c, u, text) and self.store.llm_calls_today() < MAX_LLM_CALLS_A_DAY:
                 await self._ask_llm(c, u, text)
             return self._send(c, await self._handle(c, u, text, tms))
 
@@ -77,15 +81,37 @@ class Agent:
         """Called when the customer stays silent: one reminder, then the desk takes over."""
         async with self._locks[conversation_id]:
             c = self.store.load(conversation_id)
-            if c is None or c.status != "open":
+            if c is None or not c.waiting:
                 return []
             if c.reminded:
                 self._hand_off(c, "no reply")
                 self.store.save(c)
                 return []
             c.reminded = True
-            question = self._read_back(c) if c.confirming else self._opening(c)
+            question = (self._read_back(c) if c.confirming
+                        else self._ask_day(c) if c.status == "resolved" else self._opening(c))
             return self._send(c, [self._say(c, "reminder", brand=c.ndr["brand"]) + " " + question], "REMINDER_SENT")
+
+    async def finish_pending(self, conversation_id: str, tms: TMSClient) -> None:
+        """Try again to save a choice that the TMS had not confirmed."""
+        async with self._locks[conversation_id]:
+            c = self.store.load(conversation_id)
+            if c is None:
+                return
+            awb = c.ndr["awb"]
+            try:
+                actions = await self.ledger.resume(tms, c.ndr["ndr_id"])
+            except TMSUnavailable:
+                return  # stays pending for the next round
+            except (TMSRejected, TMSMismatch, ValueError):
+                self.store.add_event(awb, "TMS_REFUSED", "saved choice could not be applied; the desk must act")
+                return
+            for action in actions:
+                self.store.add_event(awb, "TMS_" + action.upper(), "saved after a retry")
+            c.done += actions
+            if c.status == "handoff" and actions:
+                c.status = "resolved"
+            self.store.save(c)
 
     # --- the AI fallback ---
 
@@ -110,12 +136,13 @@ class Agent:
         u.stop, u.abuse = guess.meaning == "stop_messages", guess.meaning == "abuse"
         u.money, u.human = guess.meaning == "discount_or_refund", guess.meaning == "wants_human"
         u.refuse, u.prepaid = guess.meaning == "return_order", guess.meaning == "pay_online"
+        u.cash = guess.meaning == "pay_cash"
         u.wants, u.received = guess.meaning == "wants_delivery", guess.meaning == "already_received"
-        u.address_wrong = guess.meaning == "address_wrong"
-        if guess.meaning in ("reschedule", "wants_delivery", "pay_online"):
+        u.address_wrong, u.undecided = guess.meaning == "address_wrong", guess.meaning == "undecided"
+        if guess.meaning in ("reschedule", "wants_delivery", "pay_online", "pay_cash"):
             u.day = today + timedelta(days=guess.day_offset) if guess.day_offset >= 0 else None
             u.slot = None if guess.slot == "none" else guess.slot
-            u.wants = u.wants or not u.has_choice
+            u.wants = u.wants or (guess.meaning == "reschedule" and not u.has_choice)
 
     # --- deciding ---
 
@@ -129,12 +156,25 @@ class Agent:
         if u.received:
             return self._hand_off(c, "says it was delivered", self._say(c, "handoff"))
 
+        if c.unserved and u.yes and not new_choice and not c.confirming:
+            # The pincode is right and we do not go there. Asking again cannot help.
+            return self._hand_off(c, f"pincode {c.unserved} not served", self._say(c, "handoff"))
+
         if c.confirming and not u.guessed:  # only the customer's own clear yes may write
             # "I never ordered it" again, after we asked: they insist, so do not ask a third time.
             insists = u.refuse and "rto" in c.draft
             if insists or (u.yes and not self._changes(c, u)):
                 return await self._write(c, tms)
 
+        if u.cash and "prepaid" in c.done:
+            return self._hand_off(c, "wants cash again after switching to online", self._say(c, "handoff"))
+        if u.cash:
+            c.draft.pop("prepaid", None)
+            c.confirming = False
+            if not new_choice and "day" not in c.draft:
+                c.status = "open"
+                c.draft.pop("rto", None)
+                return [self._ask_day(c)]
         if u.refuse:
             c.draft = {"rto": "Customer says not ordered" if u.not_ordered else "Customer does not want it"}
             c.status = "open"
@@ -159,6 +199,9 @@ class Agent:
         if u.address_wrong:
             c.draft, c.confirming, c.asked = {}, False, "address"
             return [self._say(c, "open_ADDRESS_ISSUE" if c.ndr["reason_code"] == "ADDRESS_ISSUE" else "ask_address")]
+
+        if u.undecided:
+            return [self._say(c, "take_time")]  # keeps the draft; the reminder follows up
 
         if c.confirming and u.guessed and u.yes:
             return [self._read_back(c)]
@@ -186,7 +229,7 @@ class Agent:
         d, address = c.draft, c.draft.get("address", {})
         return bool(
             (u.day and u.day.isoformat() != d.get("day")) or (u.slot and u.slot not in ("any", d.get("slot")))
-            or (u.prepaid and not d.get("prepaid"))
+            or (u.prepaid and not d.get("prepaid")) or (u.cash and d.get("prepaid"))
             or any(v is not None and v != address.get(k) for k, v in vars(u.address).items()))
 
     async def _collect(self, c: Conversation, u: Understanding, tms: TMSClient) -> list[str]:
@@ -197,6 +240,8 @@ class Agent:
             self._merge_address(c, u)
         if u.day:
             d["day"] = u.day.isoformat()
+        elif u.any_day and "day" not in d:
+            d["day"] = self._next_day().isoformat()
         if u.slot:
             d["slot"] = u.slot
         c.confirming = False
@@ -228,6 +273,9 @@ class Agent:
         pincode = a.get("pincode")
         if pincode and a.get("checked") != pincode:
             problem = await self._pincode_problem(pincode, tms)
+            if problem == "unserved_pincode" and pincode == c.unserved:
+                return self._hand_off(c, f"pincode {pincode} not served", self._say(c, "handoff"))
+            c.unserved = pincode if problem == "unserved_pincode" else ""
             if problem:
                 del a["pincode"]
                 c.asked = "pincode"
@@ -236,6 +284,8 @@ class Agent:
                     return self._hand_off(c, "pincode not accepted", self._say(c, "handoff"))
                 return [self._say(c, problem, pincode=pincode)]
             a["checked"] = pincode
+            # Someone who moved city gives a new pincode but rarely names the city.
+            a["city"] = CITY_OF_PINCODE.get(pincode[:3], a["city"])
         for part, question in (("line1", "address"), ("landmark", "address"), ("pincode", "pincode")):
             if part not in a:
                 c.asked = question
@@ -259,12 +309,15 @@ class Agent:
             return "bad_pincode"
         return None if check.valid and check.serviceable else "unserved_pincode" if check.valid else "bad_pincode"
 
+    def _next_day(self) -> date:
+        now = self.now()
+        return next(x for x in open_days(now) if x > now.date())
+
     def _check_slot(self, c: Conversation) -> list[str]:
         d, now = c.draft, self.now()
         slot = d.get("slot")
         if "day" not in d:
-            day = next(x for x in open_days(now) if x > now.date())  # offer the next day
-            d["day"] = day.isoformat()
+            d["day"] = self._next_day().isoformat()
         day = date.fromisoformat(d["day"])
         free = open_slots(day, now)
         if slot == "any" and free:
@@ -345,6 +398,8 @@ class Agent:
         c.unclear += 1
         if c.unclear >= MAX_UNCLEAR:
             return self._hand_off(c, "not understood", self._say(c, "handoff"))
+        if c.status == "resolved" and not c.waiting:
+            return [self._say(c, "steer")]  # all booked; there is nothing left to ask
         question = self._read_back(c) if c.confirming else self._ask_day(c) if c.status == "resolved" else self._opening(c)
         return [self._say(c, "steer") + " " + question]
 

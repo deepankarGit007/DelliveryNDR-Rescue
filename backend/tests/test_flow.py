@@ -145,3 +145,9 @@ def test_eval_endpoints_need_the_flag_and_a_real_shipment():
         assert (await p.http.post("/api/eval/conversations/x/messages", json={"text": "hi"})).status_code == 404
 
     asyncio.run(run())
+
+
+def test_an_undecided_customer_gets_time_and_keeps_the_choice():
+    p, replies = talk("tomorrow evening", "let me check with my wife", "yes")
+    assert "take your time" in replies[1] and short(p) == [("reattempt", WED, "evening")]
+    assert "aaram se" in talk("sochke batata hoon")[1][0]

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Your delivery | Dellivery</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/chat.js" defer></script>
+</head>
+<body>
+<main class="chat">
+  <header>
+    <h1>Dellivery</h1>
+    <p id="order">Loading…</p>
+  </header>
+  <ol class="messages" id="messages" aria-live="polite"></ol>
+  <p class="error" id="error" role="alert"></p>
+  <form class="composer" id="composer">
+    <input id="text" aria-label="Message" placeholder="Message" maxlength="1000" autocomplete="off" enterkeyhint="send" disabled>
+    <button disabled>Send</button>
+  </form>
+</main>
+</body>
+</html>
