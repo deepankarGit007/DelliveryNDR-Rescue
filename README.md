@@ -46,6 +46,19 @@ From the repo root, `python scripts/live_check.py` checks the client against the
 
 `scripts/probe_tms.sh` (macOS) records real sandbox responses in `tms_probe.log`, which is git-ignored.
 
+## Deployment
+
+The app runs on Railway from the `Dockerfile`, as one service with one volume.
+
+| Setting | Value |
+|---|---|
+| Volume mount path | `/data` (the app will not start without it) |
+| Healthcheck path | `/health` |
+| Replicas | 1 |
+| Variables | `TMS_API_KEY`, `LLM_API_KEY`, `EVAL_HOOKS_ENABLED=true` |
+
+Check a deployment with `python scripts/live_chat.py https://your-app.url`. Do not run the app locally with the same `TMS_API_KEY` at the same time: both copies would contact the same customers.
+
 ## Test logins
 
 Added when the ops console is deployed.

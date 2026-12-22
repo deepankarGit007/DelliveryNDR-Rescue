@@ -1,6 +1,9 @@
 """Play six conversations against the real TMS sandbox, through the eval endpoints.
 
 Creates six test NDRs, then checks each shipment in the TMS. Takes 1 to 3 minutes.
+
+    python scripts/live_chat.py                        # the code on this computer
+    python scripts/live_chat.py https://your-app.url   # the deployed app
 """
 import asyncio
 import logging
@@ -51,14 +54,20 @@ async def main() -> int:
     day = datetime.now(IST).date() + timedelta(days=1)
     if day.weekday() == 6:
         raise SystemExit("Tomorrow is a Sunday, so \"kal\" cannot be booked. Run this on another day.")
-    app = create_app(Settings(url, ":memory:", True), Agent(Store(":memory:"), WriteLedger(":memory:")))
+    if len(sys.argv) > 1:
+        app_at = {"base_url": sys.argv[1].rstrip("/")}
+    else:
+        app = create_app(Settings(url, ":memory:", True), Agent(Store(":memory:"), WriteLedger(":memory:")))
+        app_at = {"transport": httpx.ASGITransport(app=app), "base_url": "http://app"}
     failed = 0
     async with (httpx.AsyncClient(base_url=url, headers={"Authorization": f"Bearer {key}"}, timeout=15) as sandbox,
-                httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://app", timeout=300) as http,
+                httpx.AsyncClient(**app_at, timeout=300) as http,
                 TMSClient(url, key) as tms):
         for reason, language, turns, expected in CASES:
             awb = await create_ndr(sandbox, reason, language)
             reply = await http.post("/api/eval/conversations", json={"awb": awb, "tms_api_key": key})
+            if reply.status_code == 404:
+                raise SystemExit("The eval endpoints are off. Set EVAL_HOOKS_ENABLED=true in the app's settings.")
             reply.raise_for_status()
             chat = reply.json()
             print(f"\n{reason} ({language})")
