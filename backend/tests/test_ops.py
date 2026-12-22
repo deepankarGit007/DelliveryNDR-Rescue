@@ -233,3 +233,49 @@ def test_a_booking_after_a_return_counts_as_rescued():
     d.customer(cid, "actually bring it tomorrow evening")
     d.customer(cid, "yes")
     assert d.listing()["metrics"]["rescued"] == 1
+
+
+def test_the_desk_can_send_a_payment_link_and_send_it_again():
+    d = Desk()
+    cid = d.chat("i want to talk to a human")
+    d.take(cid)
+    d.tms.faults.append("lost")
+    first = d.do(f"changes/{cid}", {"action": "prepaid"}).json()
+    text = first["messages"][-1]["text"]
+    assert "https://pay.test/" in text and "day" not in text.split("https")[1]  # the person asks for the day, not the bot
+    assert first["link_sent"] and first["mine"] and len(d.tms.applied) == 1
+    again = d.do(f"changes/{cid}", {"action": "prepaid"}).json()
+    assert again["messages"][-1]["text"] == text and len(d.tms.applied) == 1
+    assert [e["event"] for e in again["timeline"]].count("TMS_PREPAID") == 1
+
+
+def test_booking_after_the_link_and_no_link_for_a_returned_order():
+    d = Desk()
+    cid = d.chat("hello")
+    d.take(cid)
+    d.do(f"changes/{cid}", {"action": "prepaid"})
+    view = d.do(f"changes/{cid}", {"action": "reattempt", "day": THU, "slot": "morning"}).json()
+    assert view["outcome"] == "reattempt" and view["link_sent"]
+    d.do(f"changes/{cid}", {"action": "rto"})
+    assert d.do(f"changes/{cid}", {"action": "prepaid"}).status_code == 409 and len(d.tms.applied) == 3
+
+
+def test_no_payment_link_after_stop_or_without_taking_over():
+    d = Desk()
+    cid = d.chat("hello")
+    assert d.do(f"changes/{cid}", {"action": "prepaid"}).status_code == 409
+    d.take(cid)
+    d.customer(cid, "STOP")
+    applied = len(d.tms.applied)
+    assert d.do(f"changes/{cid}", {"action": "prepaid"}).status_code == 409 and len(d.tms.applied) == applied
+
+
+def test_the_bot_books_the_day_after_the_desk_sent_the_link():
+    d = Desk()
+    cid = d.chat("hello")
+    d.take(cid)
+    d.do(f"changes/{cid}", {"action": "prepaid"})
+    assert d.do(f"conversations/{cid}/handback").json()["state"] == "waiting"
+    d.customer(cid, "tomorrow evening")
+    d.customer(cid, "yes")
+    assert d.see(cid)["outcome"] == "reattempt"

@@ -140,6 +140,8 @@ class Agent:
             c = self._for_desk(conversation_id, who)
             c.agent, c.status, c.unclear, c.reminded = "", "resolved" if c.done else "open", 0, False
             c.asked = "address" if c.ndr["reason_code"] == "ADDRESS_ISSUE" and "address" not in c.done else ""
+            if c.done and not {"reattempt", "rto"} & set(c.done):
+                c.asked = "day"  # paid online or address fixed, but no delivery booked yet
             self.store.add_event(c.awb_key, "DESK_HANDED_BACK", who)
             self.store.save(c)
 
@@ -176,15 +178,18 @@ class Agent:
                                     else "This is not a valid pincode")
                 city = CITY_OF_PINCODE.get(payload["pincode"][:3], c.ndr["address"]["city"])
                 c.draft = {"address": {**payload, "city": city}}
+            elif action == "prepaid":
+                if c.outcome == "rto":
+                    raise DeskError("This order is going back to the seller, so there is nothing to pay")
+                c.draft = {"prepaid": True}
             else:
                 c.draft = {"rto": "Agreed with the desk"}
             done_before = len(c.done)
-            texts = await self._write(c, tms)
+            texts = await self._write(c, tms, ask_day=False)  # the person asks, not the bot
             saved = len(c.done) > done_before
             c.draft, c.confirming, c.status = {}, False, "handoff"
             if saved and not self.store.opted_out(c):
-                said = [texts[0]] if action != "address" else [self._say(c, "done_address")]
-                self._send(c, said)
+                self._send(c, texts)
             self.store.add_event(c.awb_key, "DESK_CHANGED_DELIVERY" if saved else "DESK_CHANGE_FAILED", who)
             self.store.save(c)
             if not saved:
@@ -456,13 +461,14 @@ class Agent:
             writes.append(("reattempt", {"date": d["day"], "slot": d["slot"], "note": NOTE}))
         return writes
 
-    async def _write(self, c: Conversation, tms: TMSClient) -> list[str]:
+    async def _write(self, c: Conversation, tms: TMSClient, ask_day: bool = True) -> list[str]:
         awb, d, said = c.ndr["awb"], c.draft, []
         c.confirming, c.unclear = False, 0
         for action, payload in self._writes(d):
             try:
                 result = await self.ledger.apply(tms, c.ndr_key, awb, action, payload)
-                if action == "prepaid" and result is None:
+                resent = action == "prepaid" and result is None
+                if resent:  # switched earlier: the same link is sent again
                     result = await tms.get_shipment(awb)
             except TMSRejected as exc:
                 self.store.add_event(c.awb_key, "TMS_REFUSED", f"{action} {exc.code}")
@@ -481,11 +487,12 @@ class Agent:
             if action == "reattempt":
                 c.booked = {"day": payload["date"], "slot": payload["slot"]}
             c.resolved_at = c.resolved_at or self.store.now()
-            self.store.add_event(c.awb_key, "TMS_" + action.upper(), self._event_detail(action, payload))
+            if not resent:
+                self.store.add_event(c.awb_key, "TMS_" + action.upper(), self._event_detail(action, payload))
             said.append(self._done_text(c, action, result))
         booked = "day" in d or "rto" in d
         c.draft, c.status = {}, "resolved"
-        if not booked and "reattempt" not in c.done:
+        if ask_day and not booked and "reattempt" not in c.done:
             # An address or payment change does not book a delivery in the TMS.
             said.append(self._ask_day(c))
         return self._join(said)

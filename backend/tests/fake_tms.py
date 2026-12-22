@@ -55,6 +55,8 @@ class FakeTMS(httpx.AsyncBaseTransport):
             if "/pincodes/" in request.url.path:
                 code = request.url.path.rsplit("/", 1)[1]
                 return {"pincode": code, "valid": len(code) == 6, "serviceable": code != "999999"}
+            if request.url.path.startswith("/v1/shipments/"):
+                return copy.deepcopy(self.shipments[request.url.path.rsplit("/", 1)[1]])
             page, size = int(q.get("page", 1)), int(q.get("per_page", 50))
             rows = [r for r in self.ndrs if q.get("awb") in (None, r["awb"])]
             more = page * size < len(rows)

@@ -254,7 +254,7 @@ function drawParcel(d) {
   const parts = [
     el("h3", {}, d.awb),
     el("p", {}, `${d.brand}: ${d.items.join(", ")}`),
-    el("p", {}, `₹${d.cod_amount} cash on delivery`),
+    el("p", {}, `₹${d.cod_amount} ${d.link_sent ? "to pay online, link sent" : "cash on delivery"}`),
     el("p", {}, `Attempt ${d.attempt_no} failed ${clock(d.attempted_at)}`),
     el("p", {}, `Reason: ${REASONS[d.reason] || d.reason}`),
     d.remark ? el("p", { className: "muted" }, `Courier's note: ${d.remark}`) : "",
@@ -316,6 +316,10 @@ function changeForms(d) {
       field("landmark", "Landmark", { maxLength: 100 }),
       field("pincode", "Pincode", { required: true, pattern: "[1-9][0-9]{5}", title: "6 digits", inputMode: "numeric" }),
     ], "Save address", false, (f) => ({ line1: f.line1.value.trim(), landmark: f.landmark.value.trim(), pincode: f.pincode.value })),
+    d.outcome === "rto" ? "" : make("prepaid", d.link_sent ? "Send the payment link again" : "Send a payment link", [
+      el("p", { className: "muted" }, d.link_sent ? `The customer gets the same link for ₹${d.cod_amount}.`
+        : `The order changes from cash to online payment, and the customer gets a link for ₹${d.cod_amount} in this chat.`),
+    ], "Send link", false, () => ({})),
     make("rto", "Return to the seller", [el("p", { className: "muted" }, "The customer is told. The brand pays for the return.")], "Return parcel", true, () => ({})),
   ];
 }

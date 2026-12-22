@@ -54,6 +54,10 @@ class AddressChange(BaseModel):
     pincode: str = Field(pattern=r"^[1-9]\d{5}$")
 
 
+class PaymentLink(BaseModel):
+    action: Literal["prepaid"]
+
+
 class ReturnParcel(BaseModel):
     action: Literal["rto"]
 
@@ -179,7 +183,7 @@ def ops_routes(agent: Agent, connections: Connections, settings: Settings) -> AP
         return {
             "id": c.id, "awb": n["awb"], "brand": n["brand"], "source": c.source, "language": c.language,
             "reason": n["reason_code"], "remark": n.get("courier_remark") or "", "attempt_no": n["attempt_no"],
-            "attempted_at": n["attempted_at"], "cod_amount": n["cod_amount"],
+            "attempted_at": n["attempted_at"], "cod_amount": n["cod_amount"], "link_sent": "prepaid" in c.done,
             "items": [f"{i['name']} x {i['qty']}" for i in n["items"]],
             "customer": n["customer"], "address": n["address"],
             "state": state_of(c), "outcome": c.outcome, "agent": c.agent, "mine": c.agent == user,
@@ -208,7 +212,7 @@ def ops_routes(agent: Agent, connections: Connections, settings: Settings) -> AP
         return await detail(conversation_id, user)
 
     @router.post("/api/ops/changes/{conversation_id}")
-    async def change(conversation_id: str, body: Reattempt | AddressChange | ReturnParcel,
+    async def change(conversation_id: str, body: Reattempt | AddressChange | PaymentLink | ReturnParcel,
                      user: str = Depends(logged_in)) -> dict[str, Any]:
         tms = connections.of(find(conversation_id))
         if tms is None:
