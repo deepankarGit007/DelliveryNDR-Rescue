@@ -49,3 +49,4 @@ flowchart LR
 17. **Plain HTML and JavaScript.** No build step and one server to deploy. The page asks for new messages every 3 seconds, which is simpler than WebSockets and fast enough for a pilot.
 18. **A right pincode can still be unserved.** The TMS decides where we deliver. If the customer confirms such a pincode, the desk takes over instead of the bot asking again.
 19. **Spelling is handled in the rules.** Stretched words ("haaaan"), short forms ("hn", "krdo") and one-letter slips in common words are accepted. An unclear "hmm" is never taken as a yes.
+20. **Opt-out by meaning.** Any mention of messages together with "no", "stop" or "don't" opts the customer out, in all four languages. A wrong opt-out costs one delivery; a missed one is a legal problem.
