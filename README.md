@@ -2,7 +2,7 @@
 
 An AI agent that contacts customers after a failed cash-on-delivery attempt (an NDR), fixes the problem on a WhatsApp-style chat in English, Hinglish, Hindi or Tamil, and writes the result back to Dellivery's transport system (TMS). The ops desk watches every conversation and can take over.
 
-**Live link:** not deployed yet
+**Live link:** https://delliveryndr-rescue-production.up.railway.app (no login needed for the customer chat)
 
 ## Docs
 
@@ -22,7 +22,9 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 | M6 | Safety: PII masking, no promises, STOP | In progress: masking before AI calls, fixed replies and STOP work; needs a full review at the end |
 | G1 | Eval harness and cost per rescue | In progress: 300 of 300 samples pass; cost per rescue not measured yet |
 | G2 | Per-brand config | Not started |
-| Bonus | Pincode serviceability check, Hindi and Tamil script, voice call | Not started |
+| Bonus | Pincode serviceability check | Done, live |
+| Bonus | Replies in Hindi and Tamil script | Done, live |
+| Bonus | Outbound voice call | Not started |
 
 ## Setup
 

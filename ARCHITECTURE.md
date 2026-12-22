@@ -41,7 +41,7 @@ flowchart LR
 9. **Dates in IST.** "Tomorrow" is worked out from the current date in Asia/Kolkata, not the server's clock zone.
 10. **Fixed replies.** Everything the bot says is written in `replies.py`, so it cannot invent a promise. Less natural than free text, but safe in all four languages.
 11. **One read-back, then write.** The bot repeats the choice and writes only after a yes. Repeating "I never ordered this" counts as a yes to the return, because the client said not to argue.
-12. **Opt-out is per shipment for now.** Sandbox NDRs share phone numbers, so blocking by phone would silence other test customers. A real rollout must block by phone.
+12. **STOP covers the customer.** For NDRs from our feed it blocks every parcel with that phone number. For test NDRs it blocks only that shipment, because the sandbox gives many test customers the same number.
 13. **The LLM only labels.** It sees one masked message and picks a meaning from a fixed list. Its guess is read back, and only the customer's own clear yes writes to the TMS. The exception is a guessed "stop", which is obeyed at once. If the model is slow or down, the bot asks again instead.
 14. **Masking is best effort.** Known details, phone numbers, long numbers, emails, UPI ids, stated names and places are replaced. A number spelled out in words would get through.
 15. **Fresh NDRs only.** The poller contacts NDRs from the last 24 hours, every 5 minutes, from 8 am to 9 pm. Older ones are the desk's existing backlog. NDRs that fail in the evening wait until morning, so they miss the 30-minute target; night messages would be worse.
@@ -51,3 +51,4 @@ flowchart LR
 19. **Spelling is handled in the rules.** Stretched words ("haaaan"), short forms ("hn", "krdo") and one-letter slips in common words are accepted. An unclear "hmm" is never taken as a yes.
 20. **Opt-out by meaning.** Any mention of messages together with "no", "stop" or "don't" opts the customer out, in all four languages. A wrong opt-out costs one delivery; a missed one is a legal problem.
 21. **SQLite on a volume, one process.** Enough for a pilot, with nothing extra to run. A deploy causes a few seconds of downtime, and more than one server would need Postgres and a shared lock.
+22. **Records are kept per TMS account.** Two sandbox accounts can hand out the same AWB, so ids from the eval hooks are stored with a hash of the key.
