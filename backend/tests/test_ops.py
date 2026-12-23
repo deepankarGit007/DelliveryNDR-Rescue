@@ -365,3 +365,14 @@ def test_the_poller_skips_chats_held_through_the_test_hooks_with_our_own_key():
     asyncio.run(Worker(d.agent, connections).poll())
     chats = [r["conversation"] for r in d.agent.store.rows() if r["conversation"].ndr["awb"] == awb]
     assert [c.id for c in chats] == [chat]
+
+
+def test_the_strict_demo_brand_and_the_desk():
+    d = Desk()
+    cid = d.web.post("/api/demo", json={"reason": "CUSTOMER_REFUSED", "language": "en", "brand": "Sitara Demo"}).json()["conversation_id"]
+    d.customer(cid, "return it")
+    view = d.see(cid)
+    assert view["state"] == "handoff" and view["brand"] == "Sitara Demo" and view["rules"]["tone"] == "formal"
+    assert "does not let the bot return orders" in view["timeline"][-2]["detail"] + view["timeline"][-1]["detail"]
+    d.take(cid)
+    assert d.do(f"changes/{cid}", {"action": "rto"}).json()["outcome"] == "rto"  # a person may

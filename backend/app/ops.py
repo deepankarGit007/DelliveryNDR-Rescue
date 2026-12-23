@@ -187,6 +187,7 @@ def ops_routes(agent: Agent, connections: Connections, settings: Settings) -> AP
             "items": [f"{i['name']} x {i['qty']}" for i in n["items"]],
             "customer": n["customer"], "address": n["address"],
             "state": state_of(c), "outcome": c.outcome, "agent": c.agent, "mine": c.agent == user,
+            "rules": agent.brands.of(n["brand"]).model_dump(),
             "messages": agent.store.messages(c.id), "timeline": agent.store.timeline(c.awb_key),
             "days": [{"day": d.isoformat(), "label": day_text(d, now.date(), "en"), "slots": open_slots(d, now)}
                      for d in open_days(now)],

@@ -11,6 +11,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Callable, Optional
 
+from ..brands import Brands, Rules
 from ..ledger import WriteLedger
 from ..llm import LLM
 from ..privacy import mask
@@ -46,7 +47,9 @@ class DeskError(Exception):
 
 class Agent:
     def __init__(self, store: Store, ledger: WriteLedger,
-                 now: Callable[[], datetime] = lambda: datetime.now(IST), llm: Optional[LLM] = None):
+                 now: Callable[[], datetime] = lambda: datetime.now(IST), llm: Optional[LLM] = None,
+                 brands: Optional[Brands] = None):
+        self.brands = brands or Brands.load()
         self.store, self.ledger, self.now, self.llm = store, ledger, now, llm
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
@@ -54,7 +57,8 @@ class Agent:
 
     def start(self, ndr: NDR, source: str = "feed", account: str = "",
               opted_out: bool = False) -> tuple[Conversation, list[str]]:
-        c = Conversation(ndr=ndr.model_dump(mode="json"), language=first_language(ndr), source=source, account=account)
+        c = Conversation(ndr=ndr.model_dump(mode="json"), language=self.brands.of(ndr.brand).language(first_language(ndr)),
+                         source=source, account=account)
         if opted_out or self.store.opted_out(c):
             c.status = "opted_out"
             self.store.save(c)
@@ -77,7 +81,7 @@ class Agent:
             if c.status == "opted_out":
                 return []
             u = understand(text[:1000], self.now().date(), c.ndr["address"]["city"], c.asked)
-            c.language = u.language or c.language
+            c.language = self._rules(c).language(u.language or c.language)
             if c.agent:
                 # A person is answering. The bot still obeys STOP.
                 return self._send(c, await self._opt_out(c, tms) if u.stop else [])
@@ -191,7 +195,7 @@ class Agent:
             else:
                 c.draft = {"rto": "Agreed with the desk"}
             done_before = len(c.done)
-            texts = await self._write(c, tms, ask_day=False)  # the person asks, not the bot
+            texts = await self._write(c, tms, by_desk=True)
             saved = len(c.done) > done_before
             c.draft, c.confirming, c.status = {}, False, "handoff"
             if saved and not self.store.opted_out(c):
@@ -261,6 +265,12 @@ class Agent:
         if u.received:
             return self._hand_off(c, "says it was delivered", self._say(c, "handoff"))
 
+        blocked = self._not_allowed(c, u)
+        if blocked:
+            c.draft = {}
+            said = [] if c.status == "handoff" else [self._say(c, "handoff")]  # the desk already has it
+            return self._hand_off(c, f"{c.ndr['brand']} does not let the bot {blocked}", *said)
+
         if c.unserved and u.yes and not new_choice and not c.confirming:
             # The pincode is right and we do not go there. Asking again cannot help.
             return self._hand_off(c, f"pincode {c.unserved} not served", self._say(c, "handoff"))
@@ -297,6 +307,8 @@ class Agent:
         if u.money:
             if c.confirming:
                 return [self._say(c, "no_promise_short") + " " + self._read_back(c)]
+            if "rto" not in self._rules(c).actions:
+                return [self._say(c, "no_promise_short") + " " + self._ask_day(c)]
             return [self._say(c, "no_promise")]
         if u.asks_what or u.asks_where:
             return self._explain(c, u)
@@ -328,6 +340,22 @@ class Agent:
         if u.yes:
             return [self._opening(c)]
         return self._unclear(c)
+
+    def _rules(self, c: Conversation) -> Rules:
+        return self.brands.of(c.ndr["brand"])
+
+    def _not_allowed(self, c: Conversation, u: Understanding) -> str:
+        """What the customer wants that this brand leaves to the desk."""
+        allowed = self._rules(c).actions
+        no_parcel = u.refuse or (u.no and not c.confirming and not u.has_choice and c.status == "open" and not c.draft
+                                 and c.asked != "day" and c.ndr["reason_code"] == "CUSTOMER_REFUSED")
+        if no_parcel and "rto" not in allowed:
+            return "return orders"
+        if u.prepaid and "prepaid" not in allowed:
+            return "switch to online payment"
+        if (u.address or u.address_wrong) and "address" not in allowed:
+            return "change addresses"
+        return ""
 
     def _explain(self, c: Conversation, u: Understanding) -> list[str]:
         """Answer the question first, then come back to the delivery."""
@@ -467,10 +495,13 @@ class Agent:
             writes.append(("reattempt", {"date": d["day"], "slot": d["slot"], "note": NOTE}))
         return writes
 
-    async def _write(self, c: Conversation, tms: TMSClient, ask_day: bool = True) -> list[str]:
+    async def _write(self, c: Conversation, tms: TMSClient, by_desk: bool = False) -> list[str]:
         awb, d, said = c.ndr["awb"], c.draft, []
         c.confirming, c.unclear = False, 0
         for action, payload in self._writes(d):
+            if not by_desk and action not in self._rules(c).actions:
+                # The rules may have changed since the bot read this back.
+                return said + self._hand_off(c, f"{action} is not allowed for this brand", self._say(c, "handoff"))
             try:
                 result = await self.ledger.apply(tms, c.ndr_key, awb, action, payload)
                 resent = action == "prepaid" and result is None
@@ -500,7 +531,7 @@ class Agent:
                 d.pop(action)  # if the next write fails, only that one is left
         booked = "day" in d or "rto" in d
         c.draft, c.status = {}, "resolved"
-        if ask_day and not booked and "reattempt" not in c.done:
+        if not by_desk and not booked and "reattempt" not in c.done:
             # An address or payment change does not book a delivery in the TMS.
             said.append(self._ask_day(c))
         return self._join(said)
@@ -534,12 +565,16 @@ class Agent:
     # --- wording ---
 
     def _say(self, c: Conversation, name: str, **values: str) -> str:
-        return say(name, c.language, **values)
+        return say(name, c.language, self._rules(c).tone, **values)
 
     def _opening(self, c: Conversation) -> str:
         reason = c.ndr["reason_code"]
         known = reason in ("ADDRESS_ISSUE", "CUSTOMER_REFUSED", "COD_NOT_READY", "FUTURE_DELIVERY_REQUESTED")
-        return self._say(c, "open_" + (reason if known else "CUSTOMER_NOT_REACHABLE"))
+        name, allowed = "open_" + (reason if known else "CUSTOMER_NOT_REACHABLE"), self._rules(c).actions
+        for action, asks in (("rto", "CUSTOMER_REFUSED"), ("prepaid", "COD_NOT_READY")):
+            if reason == asks and action not in allowed:
+                name += f"_no_{action}"
+        return self._say(c, name)
 
     def _ask_day(self, c: Conversation) -> str:
         now = self.now()

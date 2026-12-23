@@ -3,6 +3,7 @@ const REASONS = {
   CUSTOMER_NOT_REACHABLE: "Not reachable", ADDRESS_ISSUE: "Address problem", COD_NOT_READY: "Cash not ready",
   CUSTOMER_REFUSED: "Refused", FUTURE_DELIVERY_REQUESTED: "Asked for later",
 };
+const BOT_ACTIONS = { reattempt: "book a delivery", address: "change the address", prepaid: "switch to online payment", rto: "return the order" };
 const LANGUAGES = { en: "English", hinglish: "Hinglish", hi: "Hindi", ta: "Tamil" };
 const OUTCOMES = { reattempt: "Delivery booked", rto: "Returning to seller", address: "Address fixed", prepaid: "Switched to online" };
 const TABS = [["handoff,agent", "Needs the desk"], ["waiting", "Waiting"], ["resolved", "Resolved"], ["closed,opted_out", "Closed"], ["", "All"]];
@@ -267,6 +268,10 @@ function drawParcel(d) {
   if (d.source !== "eval") {
     parts.push(el("p", {}, el("a", { href: `/chat/${d.id}`, target: "_blank", rel: "noopener" }, "Open the customer's chat page")));
   }
+  const toDesk = Object.keys(BOT_ACTIONS).filter((a) => !d.rules.actions.includes(a));
+  parts.push(el("h3", {}, "Brand rules"),
+    el("p", {}, `${d.rules.tone[0].toUpperCase()}${d.rules.tone.slice(1)} tone, in ${d.rules.languages.map((l) => LANGUAGES[l]).join(", ")}`),
+    el("p", { className: "muted" }, toDesk.length ? `Only the desk may: ${toDesk.map((a) => BOT_ACTIONS[a]).join(", ")}` : "The bot may do everything itself"));
   if (d.mine) parts.push(el("h3", {}, "Change the delivery"), ...changeForms(d));
   parts.push(el("h3", {}, "Timeline"), el("ol", { className: "route" }, ...d.timeline.map(stop)));
   const close = el("button", { type: "button", className: "outline toggle-parcel" }, "Close shipment");

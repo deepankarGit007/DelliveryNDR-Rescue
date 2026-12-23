@@ -24,6 +24,7 @@ class DemoRequest(BaseModel):
     reason: Literal["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED",
                     "COD_NOT_READY"]
     language: Literal["en", "hinglish", "hi", "ta"]
+    brand: Literal["", "Sitara Demo"] = ""  # a made-up brand with strict rules, see brands.json
 
 
 class ChatMessage(BaseModel):
@@ -91,6 +92,8 @@ def chat_routes(agent: Agent, connections: Connections, demo_page: bool) -> APIR
             ndr = await connections.own.create_test_ndr(body.reason, body.language)
         except TMSError:
             raise HTTPException(503, "The TMS is not answering. Please try again")
+        if body.brand:
+            ndr = ndr.model_copy(update={"brand": body.brand})
         # The poller may have found this NDR first.
         existing = agent.store.latest_for_ndr(ndr.ndr_id)
         return {"conversation_id": existing or agent.start(ndr, "demo")[0].id}

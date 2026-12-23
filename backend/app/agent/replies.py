@@ -233,8 +233,65 @@ TEXT = {
 }
 
 
-def say(name: str, language: str, **values: str) -> str:
-    return TEXT[name][language].format(**values)
+# Questions for brands that do not let the bot return an order or switch it to online payment.
+TEXT |= {
+    "open_CUSTOMER_REFUSED_no_rto": {
+        "en": "The delivery was not accepted. Would you like it on another day? If not, tell us and our support team will help.",
+        "hinglish": "Delivery accept nahi hui thi. Kya kisi aur din bhejein? Agar nahi chahiye to bata dijiye, hamari support team madad karegi.",
+        "hi": "डिलीवरी स्वीकार नहीं हुई थी। क्या किसी और दिन भेजें? अगर नहीं चाहिए तो बता दीजिए, हमारी सपोर्ट टीम मदद करेगी।",
+        "ta": "டெலிவரி ஏற்றுக்கொள்ளப்படவில்லை. வேறு நாளில் அனுப்பவா? வேண்டாம் என்றால் சொல்லுங்கள், எங்கள் சப்போர்ட் குழு உதவும்.",
+    },
+    "open_COD_NOT_READY_no_prepaid": {
+        "en": "Cash was not ready at delivery. Which day and time should we come again: morning, afternoon or evening?",
+        "hinglish": "Delivery ke time cash ready nahi tha. Dobara kis din aur kis time aayein: subah, dopahar ya shaam?",
+        "hi": "डिलीवरी के समय नकद तैयार नहीं था। दोबारा किस दिन और किस समय आएँ: सुबह, दोपहर या शाम?",
+        "ta": "டெலிவரி நேரத்தில் பணம் தயாராக இல்லை. மீண்டும் எந்த நாள், எந்த நேரம் வரலாம்: காலை, மதியம் அல்லது மாலை?",
+    },
+}
+
+# A tone changes only greetings and closings. Questions, read-backs and the
+# "no discounts" reply stay the same for every brand.
+TONES = {
+    "standard": {},
+    "warm": {
+        "hello": {
+            "en": "Hi there! 👋 Dellivery here, about your {brand} order ({item}).",
+            "hinglish": "Hello ji! 👋 Dellivery se, aapke {brand} order ({item}) ke baare mein.",
+            "hi": "नमस्ते जी! 👋 Dellivery से, आपके {brand} ऑर्डर ({item}) के बारे में।",
+            "ta": "வணக்கம்! 👋 உங்கள் {brand} ஆர்டர் ({item}) பற்றி Dellivery-யிலிருந்து பேசுகிறோம்.",
+        },
+        "done_slot": {
+            "en": "All set! 😊 Your delivery is booked for {day}, {slot}.",
+            "hinglish": "Ho gaya ji! 😊 Aapki delivery {day}, {slot} ke liye book hai.",
+            "hi": "हो गया जी! 😊 आपकी डिलीवरी {day}, {slot} के लिए बुक है।",
+            "ta": "முடிந்தது! 😊 உங்கள் டெலிவரி {day}, {slot} பதிவு செய்யப்பட்டது.",
+        },
+        "welcome": {
+            "en": "Happy to help! 😊", "hinglish": "Khushi hui madad karke! 😊", "hi": "मदद करके खुशी हुई! 😊", "ta": "உதவியதில் மகிழ்ச்சி! 😊",
+        },
+    },
+    "formal": {
+        "hello": {
+            "en": "Good day. This is Dellivery, regarding your {brand} order ({item}).",
+            "hinglish": "Namaskar. Yeh message Dellivery ki taraf se aapke {brand} order ({item}) ke baare mein hai.",
+            "hi": "नमस्कार। यह संदेश Dellivery की ओर से आपके {brand} ऑर्डर ({item}) के विषय में है।",
+            "ta": "வணக்கம். உங்கள் {brand} ஆர்டர் ({item}) தொடர்பாக Dellivery-யிலிருந்து எழுதுகிறோம்.",
+        },
+        "done_slot": {
+            "en": "Your delivery is confirmed for {day}, {slot}. Thank you.",
+            "hinglish": "Aapki delivery {day}, {slot} ke liye confirm ho gayi hai. Dhanyavaad.",
+            "hi": "आपकी डिलीवरी {day}, {slot} के लिए तय हो गई है। धन्यवाद।",
+            "ta": "உங்கள் டெலிவரி {day}, {slot} உறுதி செய்யப்பட்டது. நன்றி.",
+        },
+        "welcome": {
+            "en": "Thank you for your time.", "hinglish": "Aapke samay ke liye dhanyavaad.", "hi": "आपके समय के लिए धन्यवाद।", "ta": "உங்கள் நேரத்திற்கு நன்றி.",
+        },
+    },
+}
+
+
+def say(name: str, language: str, tone: str = "standard", **values: str) -> str:
+    return TONES[tone].get(name, TEXT[name])[language].format(**values)
 
 
 def day_text(day: date, today: date, language: str) -> str:

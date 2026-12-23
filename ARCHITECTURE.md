@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the TMS client, write ledger, conversation agent (`backend/app/agent`), LLM fallback (`backend/app/llm.py`), poller and reminders (`backend/app/worker.py`), web chat (`backend/app/web.py`), ops console (`backend/app/ops.py`) and eval endpoints are built.
+Status: the TMS client, write ledger, conversation agent (`backend/app/agent`), LLM fallback (`backend/app/llm.py`), brand settings (`backend/app/brands.json`), poller and reminders (`backend/app/worker.py`), web chat (`backend/app/web.py`), ops console (`backend/app/ops.py`) and eval endpoints are built.
 
 ## Diagram
 
@@ -60,3 +60,4 @@ flowchart LR
 28. **Answer, then ask.** "Who is this?" and "where is my parcel?" get a real answer before the bot returns to the delivery. Asking for a person comes before "I don't want", which may be about the bot and not the parcel.
 29. **A late write is finished and reported.** If the TMS is down when the customer says yes, the bot says it is not confirmed yet, keeps trying, and then saves the rest of the choice and tells the customer. If the desk has taken the chat, it stays silent.
 30. **The TMS is asked about STOP before first contact.** Our records are checked first, then the shipment in the TMS, so an opt-out given elsewhere is obeyed too. This costs one extra request per NDR: a backlog of 400 takes about 20 minutes under the rate limit.
+31. **Brand settings are a file, not a screen.** Tone, allowed actions and languages are in `brands.json`, so every change is reviewed and in Git; the cost is a deploy per change. Limits apply to the bot, not the desk, and are checked again just before saving. STOP, the read-back and "no discounts" cannot be switched off for any brand.

@@ -1,0 +1,18 @@
+{
+  "default": {
+    "tone": "standard",
+    "actions": ["reattempt", "address", "prepaid", "rto"],
+    "languages": ["en", "hinglish", "hi", "ta"]
+  },
+  "brands": {
+    "Mamaearth": {"tone": "warm"},
+    "Sugar Cosmetics": {"tone": "warm"},
+    "Bombay Shaving Co": {"tone": "formal"},
+    "Lenskart Lite": {"tone": "formal"},
+    "Sitara Demo": {
+      "tone": "formal",
+      "actions": ["reattempt", "address"],
+      "languages": ["en", "hinglish"]
+    }
+  }
+}

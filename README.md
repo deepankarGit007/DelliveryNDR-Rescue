@@ -21,7 +21,7 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 | M5 | Ops console | Done: live list with filters, conversation view, takeover, desk changes, metrics |
 | M6 | Safety: PII masking, no promises, STOP | Done: personal details are masked before AI calls and kept out of logs, replies are fixed texts, STOP is obeyed at once |
 | G1 | Eval harness and cost per rescue | Done: 300 of 300 samples pass; the console shows AI cost per rescue (WhatsApp fees not included) |
-| G2 | Per-brand config | Not started |
+| G2 | Per-brand config | Done: tone, allowed actions and languages in `backend/app/brands.json`; shown in the ops console |
 | Bonus | Pincode serviceability check | Done, live |
 | Bonus | Replies in Hindi and Tamil script | Done, live |
 | Bonus | Outbound voice call | Not started |
@@ -47,6 +47,12 @@ Run one worker only; see [ARCHITECTURE.md](ARCHITECTURE.md).
 From the repo root, `python scripts/live_check.py` checks the client against the real sandbox. It creates one test NDR and books it. `python scripts/live_chat.py` plays six conversations there, and `python scripts/live_llm.py` checks the AI model.
 
 `scripts/probe_tms.sh` (macOS) records real sandbox responses in `tms_probe.log`, which is git-ignored.
+
+## Brand settings
+
+`backend/app/brands.json` sets the tone (`standard`, `warm` or `formal`), what the bot may do itself (`reattempt`, `address`, `prepaid`, `rto`) and the languages it may use. A brand lists only what differs from `default`. What the bot may not do goes to the desk. A mistake in the file stops the app at startup.
+
+The tones given to real brand names are examples, not the brands' own choices. To see limits in action, pick "Sitara Demo", a made-up brand, on the start page.
 
 ## Deployment
 
