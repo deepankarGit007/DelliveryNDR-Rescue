@@ -67,6 +67,12 @@ The app runs on Railway from the `Dockerfile`, as one service with one volume.
 
 Check a deployment with `python scripts/live_chat.py https://your-app.url`. Do not run the app locally with the same `TMS_API_KEY` at the same time: both copies would contact the same customers.
 
+## Demo data
+
+The chats in the live console are not real customers. The orders come from the TMS sandbox and the bot handles every message itself, but `scripts/fill_console.py` plays the customers, using the client's sample messages. So the rescue rate on the live link shows that the metrics work; it is not a pilot result.
+
+To fill a console: start the app with a new sandbox key and `CONTACT_WITHIN_HOURS=3` between 8 am and 9 pm IST, then run `python scripts/fill_console.py https://your-app.url`.
+
 ## Test logins
 
 Ops console: https://delliveryndr-rescue-production.up.railway.app/ops
