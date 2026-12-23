@@ -100,9 +100,9 @@ class TMSClient:
         rows = _ndr_page(body).data
         return next((row for row in rows if row.awb == awb), None)
 
-    async def get_shipment(self, awb: str) -> Shipment:
+    async def get_shipment(self, awb: str, *, background: bool = False) -> Shipment:
         path = f"/v1/shipments/{quote(awb, safe='')}"
-        return _parse(Shipment, await self._request("GET", path, "get_shipment"), "get_shipment")
+        return _parse(Shipment, await self._request("GET", path, "get_shipment", background=background), "get_shipment")
 
     async def check_pincode(self, pincode: str) -> PincodeCheck:
         path = f"/v1/pincodes/{quote(pincode, safe='')}"

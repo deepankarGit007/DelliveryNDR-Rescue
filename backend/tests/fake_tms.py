@@ -56,7 +56,7 @@ class FakeTMS(httpx.AsyncBaseTransport):
                 code = request.url.path.rsplit("/", 1)[1]
                 return {"pincode": code, "valid": len(code) == 6, "serviceable": code != "999999"}
             if request.url.path.startswith("/v1/shipments/"):
-                return copy.deepcopy(self.shipments[request.url.path.rsplit("/", 1)[1]])
+                return copy.deepcopy(self.shipment(request.url.path.rsplit("/", 1)[1]))
             page, size = int(q.get("page", 1)), int(q.get("per_page", 50))
             rows = [r for r in self.ndrs if q.get("awb") in (None, r["awb"])]
             more = page * size < len(rows)
@@ -74,11 +74,7 @@ class FakeTMS(httpx.AsyncBaseTransport):
         _, _, _, awb, action = request.url.path.split("/")
         body = json.loads(request.content)
         self.applied.append((request.url.path, body))
-        state = self.shipments.setdefault(awb, {
-            "awb": awb, "status": "NDR", "next_attempt": None, "payment_mode": "COD",
-            "address": {"line1": "1, Test Road", "city": "Mumbai", "pincode": "400013"},
-            "payment_link": None, "opted_out": False,
-        })
+        state = self.shipment(awb)
         if action == "reattempt":
             state["status"] = "REATTEMPT_SCHEDULED"
             state["next_attempt"] = {"date": body["date"], "slot": body["slot"]}
@@ -95,3 +91,10 @@ class FakeTMS(httpx.AsyncBaseTransport):
         if key:
             self._by_key[key] = result
         return result
+
+    def shipment(self, awb):
+        return self.shipments.setdefault(awb, {
+            "awb": awb, "status": "NDR", "next_attempt": None, "payment_mode": "COD",
+            "address": {"line1": "1, Test Road", "city": "Mumbai", "pincode": "400013"},
+            "payment_link": None, "opted_out": False,
+        })

@@ -95,7 +95,9 @@ def eval_routes(agent: Agent, connections: Connections) -> APIRouter:
             raise HTTPException(503, "The TMS is not answering")
         if ndr is None:
             raise HTTPException(404, "No NDR for this AWB")
-        account = hashlib.sha256(body.tms_api_key.encode()).hexdigest()[:16]
+        # With our own key these are our customers: the poller must see this chat, and a STOP in it.
+        ours = connections.own is connections.client(body.tms_api_key)
+        account = "" if ours else hashlib.sha256(body.tms_api_key.encode()).hexdigest()[:16]
         conversation, texts = agent.start(ndr, "eval", account)
         connections.bind(conversation, body.tms_api_key)
         return {"conversation_id": conversation.id, "messages": [{"text": t} for t in texts]}

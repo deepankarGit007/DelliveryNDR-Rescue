@@ -180,3 +180,16 @@ def test_no_reminder_about_a_second_parcel_after_stop():
         assert len(w.said(1)) == 1
 
     asyncio.run(run())
+
+
+def test_a_stop_known_only_to_the_tms_is_obeyed():
+    async def run():
+        w = World(ndrs=3)
+        for i, row in enumerate(w.tms.ndrs):
+            row["customer"]["phone"] = f"900000000{i}"
+        w.tms.shipment(w.tms.ndrs[1]["awb"])["opted_out"] = True
+        assert await w.worker.poll() == 2
+        assert w.said(1) == [] and w.chat(1).status == "opted_out"
+        assert await w.worker.poll() == 0
+
+    asyncio.run(run())

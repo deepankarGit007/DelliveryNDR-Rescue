@@ -8,7 +8,7 @@ from typing import Awaitable, Callable
 
 from .agent.flow import Agent
 from .connections import Connections
-from .tms import TMSError
+from .tms import TMSError, TMSRejected
 
 log = logging.getLogger(__name__)
 # Nobody gets a first message or a reminder at night. An assumption, see docs/discovery.md.
@@ -38,8 +38,16 @@ class Worker:
                 continue
             if not self.daytime():
                 break
-            self.agent.start(ndr)
-            started += 1
+            # The TMS also knows about a STOP given elsewhere, or before our records began.
+            try:
+                shipment = await self.connections.own.get_shipment(ndr.awb, background=True)
+            except TMSRejected:
+                log.error("no shipment record for %s", ndr.ndr_id)
+                continue  # one bad row must not hold up the others
+            if self.agent.store.latest_for_ndr(ndr.ndr_id):
+                continue  # someone opened this chat while we waited for the TMS
+            _, texts = self.agent.start(ndr, opted_out=shipment.opted_out)
+            started += bool(texts)
         return started
 
     async def remind(self) -> None:

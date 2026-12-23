@@ -12,7 +12,7 @@ from app.main import create_app
 from app.store import Store
 from app.tms import RateLimiter, TMSClient
 from app.worker import Worker
-from fake_tms import FakeTMS
+from fake_tms import FakeTMS, ndr
 from test_flow import NOW, THU, WED
 
 LOGIN = {"username": "desk", "password": "let-me-in"}
@@ -351,3 +351,17 @@ def test_one_reminder_ever_even_after_the_desk_hands_back():
     asyncio.run(d.agent.remind(cid))
     view = d.see(cid)
     assert [e["event"] for e in view["timeline"]].count("REMINDER_SENT") == 1 and view["state"] == "handoff"
+
+
+def test_the_poller_skips_chats_held_through_the_test_hooks_with_our_own_key():
+    d = Desk()
+    d.tms.ndrs.append({**d.tms.ndrs[0], "ndr_id": "NDR900", "awb": "AWB900",
+                       "attempted_at": NOW.isoformat()} if d.tms.ndrs else ndr(900))
+    awb = d.tms.ndrs[-1]["awb"]
+    chat = d.web.post("/api/eval/conversations", json={"awb": awb, "tms_api_key": "own"}).json()["conversation_id"]
+    d.web.post(f"/api/eval/conversations/{chat}/messages", json={"text": "STOP"})
+    connections = Connections(lambda key: TMSClient("https://tms.test", key, transport=d.tms, today=lambda: NOW.date(),
+                                                    sleep=no_wait, limiter=RateLimiter(sleep=no_wait, limit=10_000)), "own")
+    asyncio.run(Worker(d.agent, connections).poll())
+    chats = [r["conversation"] for r in d.agent.store.rows() if r["conversation"].ndr["awb"] == awb]
+    assert [c.id for c in chats] == [chat]

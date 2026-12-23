@@ -52,9 +52,10 @@ class Agent:
 
     # --- entry points; each returns the texts to send ---
 
-    def start(self, ndr: NDR, source: str = "feed", account: str = "") -> tuple[Conversation, list[str]]:
+    def start(self, ndr: NDR, source: str = "feed", account: str = "",
+              opted_out: bool = False) -> tuple[Conversation, list[str]]:
         c = Conversation(ndr=ndr.model_dump(mode="json"), language=first_language(ndr), source=source, account=account)
-        if self.store.opted_out(c):
+        if opted_out or self.store.opted_out(c):
             c.status = "opted_out"
             self.store.save(c)
             return c, []
