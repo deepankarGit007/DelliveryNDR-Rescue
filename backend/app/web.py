@@ -19,6 +19,16 @@ STATIC = Path(__file__).resolve().parent / "static"
 DEMOS_PER_MINUTE = 6  # each one uses the shared TMS key
 MAX_MESSAGES = 60     # per conversation; the page is public
 
+# The sandbox writes "Phone switched off" on every test NDR. These are the notes
+# that go with each reason in the client's own data.
+COURIER_NOTES = {
+    "CUSTOMER_NOT_REACHABLE": "Phone switched off, no answer at door",
+    "ADDRESS_ISSUE": "Could not locate, landmark needed",
+    "FUTURE_DELIVERY_REQUESTED": "Customer asked to come later",
+    "CUSTOMER_REFUSED": "Refused at door",
+    "COD_NOT_READY": "Customer did not have cash",
+}
+
 
 class DemoRequest(BaseModel):
     reason: Literal["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED",
@@ -92,8 +102,7 @@ def chat_routes(agent: Agent, connections: Connections, demo_page: bool) -> APIR
             ndr = await connections.own.create_test_ndr(body.reason, body.language)
         except TMSError:
             raise HTTPException(503, "The TMS is not answering. Please try again")
-        if body.brand:
-            ndr = ndr.model_copy(update={"brand": body.brand})
+        ndr = ndr.model_copy(update={"courier_remark": COURIER_NOTES[body.reason], "brand": body.brand or ndr.brand})
         # The poller may have found this NDR first.
         existing = agent.store.latest_for_ndr(ndr.ndr_id)
         return {"conversation_id": existing or agent.start(ndr, "demo")[0].id}

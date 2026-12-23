@@ -138,3 +138,19 @@ def test_thanks_gets_an_answer():
 ])
 def test_word_endings_in_hindi_and_tamil(text, writes):
     assert short(talk(text, "हाँ", language="hi")[0]) == writes
+
+
+@pytest.mark.parametrize("text, language", [
+    ("anything else?", "en"), ("what should i do now", "en"), ("aur kuch karna hai kya?", "hinglish"), ("ab kya karna hai", "hinglish"),
+    ("और कुछ करना है?", "hi"), ("வேறு ஏதாவது வேண்டுமா?", "ta"),
+])
+def test_asking_what_is_left(text, language):
+    first = talk(text, language=language)[1][0]
+    assert any(w in first for w in ("still needed", "baaki", "बाकी", "தேவை"))
+    p, replies = talk("tomorrow evening", "yes", text)
+    assert any(w in replies[2] for w in ("Nothing more", "aur kuch nahi", "और कुछ नहीं", "வேறு எதுவும்")) and len(p.writes) == 1
+
+
+def test_words_that_only_look_like_that_question():
+    assert "baaki" not in talk("aur kuch din baad", language="hinglish")[1][0]
+    assert "again" not in talk("i will pay online", "yes", "link not working i will pay cash", reason="COD_NOT_READY")[1][2]

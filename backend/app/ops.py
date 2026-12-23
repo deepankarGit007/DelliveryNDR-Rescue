@@ -72,8 +72,9 @@ def state_of(c: Conversation) -> str:
 def metrics(rows: list[dict[str, Any]], llm_rupees: float) -> dict[str, Any]:
     real = [r for r in rows if r["conversation"].source in REAL]
     contacted = [r for r in real if r["last_sender"]]
-    resolved = [r for r in contacted if r["conversation"].done]
-    # Saved from a return so far: a new delivery, a fixed address or an online payment.
+    # A new address or a payment link alone is not a result yet: the parcel still has no delivery day.
+    resolved = [r for r in contacted if {"reattempt", "rto"} & set(r["conversation"].done)]
+    # Saved from a return so far: a new delivery is booked.
     rescued = [r for r in resolved if r["conversation"].outcome != "rto"]
     minutes = []
     for r in resolved:

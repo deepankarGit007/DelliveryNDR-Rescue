@@ -222,8 +222,8 @@ def test_metrics():
     d.chat("hello")
     d.agent.store.add_llm_call(d.chat(), 1000, 1000, 0.5)
     m = d.listing()["metrics"]
-    assert (m["contacted"], m["replied"], m["resolved"], m["rescued"], m["rescued_percent"]) == (5, 4, 3, 2, 40.0)
-    assert m["rupees_per_rescue"] == 0.25
+    assert (m["contacted"], m["replied"], m["resolved"], m["rescued"], m["rescued_percent"]) == (5, 4, 2, 1, 20.0)
+    assert m["rupees_per_rescue"] == 0.5
     # The fake NDRs failed on 18 December at 18:53 IST; the test clock says 22 December, 11:00.
     assert m["minutes_to_resolve"] == pytest.approx(5287, abs=1)
 
@@ -376,3 +376,49 @@ def test_the_strict_demo_brand_and_the_desk():
     assert "does not let the bot return orders" in view["timeline"][-2]["detail"] + view["timeline"][-1]["detail"]
     d.take(cid)
     assert d.do(f"changes/{cid}", {"action": "rto"}).json()["outcome"] == "rto"  # a person may
+
+
+def test_after_a_hand_back_the_customer_is_told_what_is_missing():
+    d = Desk()
+    cid = d.web.post("/api/demo", json={"reason": "COD_NOT_READY", "language": "en", "brand": "Sitara Demo"}).json()["conversation_id"]
+    d.customer(cid, "can i pay online")
+    d.take(cid)
+    d.do(f"changes/{cid}", {"action": "prepaid"})
+    m = d.listing()["metrics"]
+    assert (m["resolved"], m["rescued"]) == (0, 0)  # no delivery day yet
+    view = d.do(f"conversations/{cid}/handback").json()
+    assert view["messages"][-1]["text"].startswith("One thing is still needed. Which day") and view["state"] == "waiting"
+    d.customer(cid, "is there anything more?")
+    assert d.see(cid)["messages"][-1]["text"].startswith("One thing is still needed. Which day")
+    d.customer(cid, "tomorrow evening")
+    d.customer(cid, "yes")
+    d.customer(cid, "anything else?")
+    last = d.see(cid)["messages"][-1]["text"]
+    assert "booked for" in last and "Nothing more is needed" in last
+    m = d.listing()["metrics"]
+    assert (m["resolved"], m["rescued"]) == (1, 1)
+
+
+def test_a_hand_back_with_nothing_open_stays_silent():
+    d = Desk()
+    cid = d.chat("tomorrow evening", "yes")
+    d.take(cid)
+    before = len(d.see(cid)["messages"])
+    assert len(d.do(f"conversations/{cid}/handback").json()["messages"]) == before
+
+
+def test_the_bot_sends_a_lost_link_once_more_and_then_asks_the_desk():
+    d = Desk()
+    cid = d.chat("i will pay online", "yes", "link is not opening", reason="COD_NOT_READY")
+    view = d.see(cid)
+    assert "link again: https://pay.test/" in view["messages"][-1]["text"] and view["state"] == "waiting"
+    d.customer(cid, "still the link is not working")
+    assert d.see(cid)["state"] == "handoff" and len(d.tms.applied) == 1
+
+
+@pytest.mark.parametrize("reason, note", [("COD_NOT_READY", "did not have cash"), ("CUSTOMER_REFUSED", "Refused at door"),
+                                          ("ADDRESS_ISSUE", "landmark needed"), ("FUTURE_DELIVERY_REQUESTED", "come later")])
+def test_the_courier_note_of_a_demo_chat_fits_its_reason(reason, note):
+    d = Desk()
+    cid = d.web.post("/api/demo", json={"reason": reason, "language": "en"}).json()["conversation_id"]
+    assert note in d.see(cid)["remark"]

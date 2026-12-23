@@ -53,7 +53,7 @@ flowchart LR
 21. **SQLite on a volume, one process.** Enough for a pilot, with nothing extra to run. A deploy causes a few seconds of downtime, and more than one server would need Postgres and a shared lock.
 22. **Records are kept per TMS account.** Two sandbox accounts can hand out the same AWB, so ids from the eval hooks are stored with a hash of the key.
 23. **One person or the bot, never both.** After a takeover the bot stays silent until the desk hands the chat back, but it still obeys STOP. Desk changes go through the same ledger as the bot's, so they cannot double-book either.
-24. **"Rescued" is counted before delivery.** The sandbox never reports a delivery, so rescued means the parcel is not being returned: booked, address fixed or paid online. A real rollout must count delivered parcels.
+24. **"Rescued" is counted before delivery.** The sandbox never reports a delivery, so rescued means a new delivery is booked. An address fix or a payment link alone does not count, because the parcel has no delivery day yet. A real rollout must count delivered parcels.
 25. **A warning, not a block, on desk messages about money.** The desk must be able to write "we cannot give a discount", so a message that mentions one needs a second click.
 26. **One shared desk login.** Enough for a pilot demo. A real rollout needs a login per person.
 27. **The volume always wins.** On Railway the database goes to the mounted volume even if `DATABASE_URL` says otherwise, because losing it would forget who said STOP. `/health` shows whether storage is a volume and since when there is data.

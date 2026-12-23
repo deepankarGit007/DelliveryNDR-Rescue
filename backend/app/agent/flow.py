@@ -153,7 +153,8 @@ class Agent:
             if c.done and not {"reattempt", "rto"} & set(c.done):
                 c.asked = "day"  # paid online or address fixed, but no delivery booked yet
             self.store.add_event(c.awb_key, "DESK_HANDED_BACK", who)
-            self.store.save(c)
+            # Say what is still open. Without this the customer would not know that we wait for them.
+            self._send(c, self._join([self._say(c, "one_thing_left"), self._next_question(c)]) if c.waiting else [])
 
     async def close(self, conversation_id: str, who: str) -> None:
         async with self._locks[conversation_id]:
@@ -244,6 +245,7 @@ class Agent:
         u.cash = guess.meaning == "pay_cash"
         u.wants, u.received = guess.meaning == "wants_delivery", guess.meaning == "already_received"
         u.asks_what, u.asks_where = guess.meaning == "asks_what", guess.meaning == "asks_where"
+        u.asks_next, u.link_trouble = guess.meaning == "asks_next", guess.meaning == "link_trouble"
         u.address_wrong, u.undecided = guess.meaning == "address_wrong", guess.meaning == "undecided"
         if guess.meaning in ("reschedule", "wants_delivery", "pay_online", "pay_cash"):
             u.day = today + timedelta(days=guess.day_offset) if guess.day_offset >= 0 else None
@@ -264,6 +266,9 @@ class Agent:
             return self._hand_off(c, "asked for a person", self._say(c, "handoff"))
         if u.received:
             return self._hand_off(c, "says it was delivered", self._say(c, "handoff"))
+
+        if u.link_trouble and "prepaid" in c.done and c.outcome != "rto" and not (u.day or u.slot or u.address or u.cash):
+            return await self._link_again(c, tms)
 
         blocked = self._not_allowed(c, u)
         if blocked:
@@ -310,6 +315,8 @@ class Agent:
             if "rto" not in self._rules(c).actions:
                 return [self._say(c, "no_promise_short") + " " + self._ask_day(c)]
             return [self._say(c, "no_promise")]
+        if u.asks_next and not (u.asks_what or u.asks_where):
+            return self._what_is_left(c)
         if u.asks_what or u.asks_where:
             return self._explain(c, u)
 
@@ -368,10 +375,37 @@ class Agent:
             return self._join(texts + [self._say(c, "where_booked", **self._slot_words(c, c.booked))])
         if not texts:
             texts = [self._say(c, "about_where", **order)]
-        question = (self._read_back(c) if c.confirming
-                    else self._ask_day(c) if c.done or c.ndr["reason_code"] in ("CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED")
-                    else self._opening(c))
-        return self._join(texts + [question])
+        return self._join(texts + [self._next_question(c)])
+
+    def _next_question(self, c: Conversation) -> str:
+        """What we still need, for someone who already knows why we are writing."""
+        if c.confirming:
+            return self._read_back(c)
+        if c.done or c.ndr["reason_code"] in ("CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED"):
+            return self._ask_day(c)
+        return self._opening(c)
+
+    def _what_is_left(self, c: Conversation) -> list[str]:
+        if c.outcome == "rto":
+            return self._join([self._say(c, "where_returning"), self._say(c, "nothing_left")])
+        if c.outcome == "reattempt" and not c.confirming:
+            booked = [self._say(c, "where_booked", **self._slot_words(c, c.booked))] if c.booked else []
+            return self._join(booked + [self._say(c, "nothing_left")])
+        return self._join([self._say(c, "one_thing_left"), self._next_question(c)])
+
+    async def _link_again(self, c: Conversation, tms: TMSClient) -> list[str]:
+        """The same link once more; if that does not help either, a person must."""
+        link = None
+        if not c.link_resent:
+            try:
+                link = (await tms.get_shipment(c.ndr["awb"])).payment_link
+            except (TMSUnavailable, TMSRejected):
+                pass
+        if not link:
+            return self._hand_off(c, "payment link does not work", self._say(c, "handoff"))
+        c.link_resent = True
+        texts = [self._say(c, "link_again", link=link)]
+        return self._join(texts + ([self._next_question(c)] if c.waiting else []))
 
     def _changes(self, c: Conversation, u: Understanding) -> bool:
         """Whether a message says something different from the draft that was read back."""
@@ -523,7 +557,9 @@ class Agent:
             c.done.append(action)
             if action == "reattempt":
                 c.booked = {"day": payload["date"], "slot": payload["slot"]}
-            c.resolved_at = c.resolved_at or self.store.now()
+            final = action in ("reattempt", "rto")
+            if not c.resolved_at or (final and not {"reattempt", "rto"} & set(c.done[:-1])):
+                c.resolved_at = self.store.now()  # an address or payment change is not the end of it
             if not resent:
                 self.store.add_event(c.awb_key, "TMS_" + action.upper(), self._event_detail(action, payload))
             said.append(self._done_text(c, action, result))

@@ -164,6 +164,14 @@ ADDRESS_WRONG = words(
     r"|(?:shifted|moved)(?: (?:to|out|house|home|from))+|(?:ghar|house|home) (?:shift|badal|change)\w*|address thappu",
     "(?:पता|एड्रेस|पिनकोड)(?: \\S+){0,2} (?:गलत|पुराना|बदल\\S*)|(?:गलत|नया) (?:पता|एड्रेस|पिनकोड)|घर (?:बदल|शिफ्ट)\\S*",
     "(?:முகவரி|அட்ரஸ்|பின்கோடு)\\S* (?:தவறு|தப்பு|மாறி|மாற்ற)|(?:தவறான|புதிய) (?:முகவரி|அட்ரஸ்)|வீடு மாறி")
+ASKS_NEXT = words(
+    r"(?:is there |do you need )?any ?thing (?:more|else)(?! (?:is|was|works))|what(?:'s| is)? next|what (?:else|now)|what (?:should|do|must) i (?:have to |need to )?do|(?:is )?that(?:'?s| is)? (?:all|it)(?=\s*\?)"
+    r"|(?:aur|or) kuch(?: (?:bhi|karna|chahiye|batana|baki))*(?! (?:nahi|nahin|nhi|na|mat|din|time|der|ghante))\b|ab (?:mujhe )?(?:kya|kia)(?: \w+){0,3}|kya kar(?:u|oon|un|na hai|na padega)\b(?: \w+)?|bas itna(?: \w+)?(?=\s*\?)",
+    "(?:और|अब) (?:कुछ|क्या)(?! नहीं)(?: \\S+){0,3}|क्या करना है", "வேறு (?:ஏதாவது|என்ன|ஏதும்)(?: \\S+)?|(?:அடுத்து|இப்போது) என்ன(?: \\S+){0,2}")
+LINK_TROUBLE = words(
+    r"link(?: \w+){0,4} (?:again|dobara|dubara|phir|fir|resend)|(?:resend|send again)(?: \w+){0,3} link|(?:send|bhej\w*|share)(?: \w+){0,2} link(?: \w+){0,2} (?:again|dobara|phir)"
+    r"|(?:again|dobara|phir se|fir se)(?: \w+){0,3} link|link(?: \w+){0,3} (?:not|isn't|nahi|nahin|nhi|doesn't|don't|expired?|band)(?: \w+){0,3}|(?:no|lost|deleted)(?: \w+){0,2} link",
+    "लिंक(?: \\S+){0,4} (?:नहीं|दोबारा|फिर)(?: \\S+){0,3}|(?:दोबारा|फिर से)(?: \\S+){0,3} लिंक", "(?:லிங்க்|இணைப்பு)(?: \\S+){0,3} (?:மீண்டும்|வரவில்லை|திறக்கவில்லை|வேலை செய்யவில்லை)(?: \\S+){0,2}|மீண்டும்(?: \\S+){0,2} (?:லிங்க்|இணைப்பு)")
 UNDECIDED = words(
     r"let me (?:check|think|ask|see|confirm)|(?:will|i'll) (?:let you know|tell you|think|check|confirm)(?: \w+)?|not sure(?: yet)?|haven't decided"
     r"|soch ?(?:ke|kar)(?: \w+){0,2}|(?:pooch|puch|dekh) ?(?:ke|kar)(?: \w+)? bata\w*|baad mein bata\w*|bata(?:ta|ti|unga|ungi|enge)(?: hoon| hu)?|yosichu\w*",
@@ -268,6 +276,8 @@ class Understanding:
     undecided: bool = False
     asks_what: bool = False   # who is writing, or about which order
     asks_where: bool = False  # where the parcel is, or when it comes
+    asks_next: bool = False   # whether they still have to do something
+    link_trouble: bool = False  # the payment link is lost or does not open
     cash: bool = False
     any_day: bool = False
     human: bool = False
@@ -284,7 +294,7 @@ class Understanding:
     @property
     def clear(self) -> bool:
         return bool(self.has_choice or self.stop or self.abuse or self.money or self.wants or self.address_wrong
-                    or self.undecided or self.cash or self.asks_what or self.asks_where or self.human or self.received or self.thanks)
+                    or self.undecided or self.cash or self.asks_what or self.asks_where or self.asks_next or self.link_trouble or self.human or self.received or self.thanks)
 
 
 def understand(text: str, today: date, city: str = "", expect: str = "") -> Understanding:
@@ -323,6 +333,7 @@ def understand(text: str, today: date, city: str = "", expect: str = "") -> Unde
     u.address_wrong = not u.address and bool(ADDRESS_WRONG.search(plain))
     u.undecided = bool(UNDECIDED.search(plain))
     u.asks_what, u.asks_where = bool(ASKS_WHAT.search(plain)), bool(ASKS_WHERE.search(plain))
+    u.asks_next, u.link_trouble = bool(ASKS_NEXT.search(plain)), bool(LINK_TROUBLE.search(plain))
     if u.asks_what:
         u.abuse = False  # "is this a scam?" is a fair question
     u.human, u.received = bool(HUMAN.search(DID_NOT_CALL.sub(" ", plain)) or NO_BOT.search(plain)), bool(RECEIVED.search(plain))

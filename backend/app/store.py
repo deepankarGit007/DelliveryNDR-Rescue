@@ -64,6 +64,7 @@ class Conversation:
     source: str = "feed"  # feed, demo or eval
     agent: str = ""       # who at the desk has taken over; the bot stays silent meanwhile
     booked: dict[str, str] = field(default_factory=dict)  # the slot last saved in the TMS
+    link_resent: bool = False
     resolved_at: str = "" # first change saved in the TMS
     account: str = ""     # which TMS account, for eval; "" is our own
     id: str = field(default_factory=lambda: uuid.uuid4().hex)

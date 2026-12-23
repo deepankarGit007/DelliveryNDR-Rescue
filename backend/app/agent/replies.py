@@ -69,7 +69,7 @@ TEXT = {
         "hi": "मैसेज बंद करने के लिए STOP लिखें।", "ta": "செய்திகளை நிறுத்த STOP என்று அனுப்புங்கள்.",
     },
     "ask_day": {
-        "en": "Which day and time should we come: morning, afternoon or evening? We can deliver on {days}.",
+        "en": "Which day and time should we come: morning, afternoon or evening? Available days: {days}.",
         "hinglish": "Kis din aur kis time aayein: subah, dopahar ya shaam? Hum in dinon mein aa sakte hain: {days}.",
         "hi": "किस दिन और किस समय आएँ: सुबह, दोपहर या शाम? हम इन दिनों आ सकते हैं: {days}।",
         "ta": "எந்த நாள், எந்த நேரம் வரலாம்: காலை, மதியம் அல்லது மாலை? நாங்கள் வரக்கூடிய நாட்கள்: {days}.",
@@ -176,6 +176,16 @@ TEXT = {
         "hinglish": "Aapka {brand} order ({item}) abhi deliver nahi hua hai, kyunki pichhli koshish safal nahi hui.",
         "hi": "आपका {brand} ऑर्डर ({item}) अभी डिलीवर नहीं हुआ है, क्योंकि पिछली कोशिश सफल नहीं हुई।",
         "ta": "உங்கள் {brand} ஆர்டர் ({item}) இன்னும் டெலிவரி ஆகவில்லை, ஏனெனில் கடைசி முயற்சி வெற்றி பெறவில்லை.",
+    },
+    "one_thing_left": {
+        "en": "One thing is still needed.", "hinglish": "Bas ek baat baaki hai.", "hi": "बस एक बात बाकी है।", "ta": "ஒரே ஒரு விவரம் மட்டும் தேவை.",
+    },
+    "nothing_left": {
+        "en": "Nothing more is needed from you.", "hinglish": "Aapko aur kuch nahi karna hai.", "hi": "आपको और कुछ नहीं करना है।", "ta": "நீங்கள் வேறு எதுவும் செய்ய வேண்டியதில்லை.",
+    },
+    "link_again": {
+        "en": "Here is your payment link again: {link}", "hinglish": "Yeh raha aapka payment link, dobara: {link}",
+        "hi": "यह रहा आपका भुगतान लिंक, दोबारा: {link}", "ta": "இதோ உங்கள் கட்டண இணைப்பு, மீண்டும்: {link}",
     },
     "where_booked": {
         "en": "Your delivery is booked for {day}, {slot}.", "hinglish": "Aapki delivery {day}, {slot} ke liye book hai.",
