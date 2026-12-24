@@ -62,18 +62,26 @@ class ReturnParcel(BaseModel):
     action: Literal["rto"]
 
 
+# Only these decide what happens to the parcel.
+SETTLED = {"reattempt", "rto"}
+
+
 def state_of(c: Conversation) -> str:
     """The one word the console shows and filters by."""
     if c.agent:
         return "agent"
-    return "waiting" if c.status == "open" or (c.status == "resolved" and c.waiting) else c.status
+    if c.status == "open" or c.waiting:
+        return "waiting"
+    if c.status == "resolved" and not SETTLED & set(c.done):
+        return "closed"  # the desk ended it after a payment link or a new address, with no delivery day
+    return c.status
 
 
 def metrics(rows: list[dict[str, Any]], llm_rupees: float) -> dict[str, Any]:
     real = [r for r in rows if r["conversation"].source in REAL]
     contacted = [r for r in real if r["last_sender"]]
     # A new address or a payment link alone is not a result yet: the parcel still has no delivery day.
-    resolved = [r for r in contacted if {"reattempt", "rto"} & set(r["conversation"].done)]
+    resolved = [r for r in contacted if SETTLED & set(r["conversation"].done)]
     # Saved from a return so far: a new delivery is booked.
     rescued = [r for r in resolved if r["conversation"].outcome != "rto"]
     minutes = []

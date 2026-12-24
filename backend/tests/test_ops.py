@@ -422,3 +422,14 @@ def test_the_courier_note_of_a_demo_chat_fits_its_reason(reason, note):
     d = Desk()
     cid = d.web.post("/api/demo", json={"reason": reason, "language": "en"}).json()["conversation_id"]
     assert note in d.see(cid)["remark"]
+
+
+def test_a_chat_closed_after_only_a_payment_link_is_not_resolved():
+    d = Desk()
+    cid = d.chat("i want to talk to a human", reason="COD_NOT_READY")
+    d.take(cid)
+    d.do(f"changes/{cid}", {"action": "prepaid"})
+    d.do(f"conversations/{cid}/close")
+    listing = d.listing()
+    assert listing["counts"] == {"closed": 1} and listing["metrics"]["resolved"] == 0
+    assert [r["id"] for r in d.listing(state="closed,opted_out")["rows"]] == [cid]
