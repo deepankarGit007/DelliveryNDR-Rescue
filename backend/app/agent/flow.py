@@ -469,16 +469,13 @@ class Agent:
             a["checked"] = pincode
             # Someone who moved city gives a new pincode but rarely names the city.
             a["city"] = CITY_OF_PINCODE.get(pincode[:3], a["city"])
-        for part, question in (("line1", "address"), ("landmark", "address"), ("pincode", "pincode")):
+        for part, question in (("line1", "address"), ("pincode", "pincode")):
             if part not in a:
                 c.asked = question
-                if part == "landmark" and c.draft.get("landmark_asked"):
-                    a["landmark"] = ""  # asked once; do not insist
-                    continue
-                if part == "landmark":
-                    c.draft["landmark_asked"] = True
                 return [self._say(c, f"ask_{part}")]
-        c.asked = ""
+        # The read-back invites a landmark instead of asking for one first: a "yes" is then enough.
+        a.setdefault("landmark", None)
+        c.asked = "address" if a["landmark"] is None else ""
         return None
 
     async def _pincode_problem(self, pincode: str, tms: TMSClient) -> Optional[str]:
@@ -522,7 +519,7 @@ class Agent:
         writes: list[tuple[str, dict]] = []
         if "address" in d:
             a = d["address"]
-            writes.append(("address", {k: a[k] for k in ("line1", "landmark", "city", "pincode")}))
+            writes.append(("address", {k: a[k] or "" for k in ("line1", "landmark", "city", "pincode")}))
         if d.get("prepaid"):
             writes.append(("prepaid", {}))
         if d.get("day") and d.get("slot"):
@@ -635,6 +632,8 @@ class Agent:
             a = d["address"]
             whole = ", ".join(x for x in (a["line1"], a["landmark"], a["city"], a["pincode"]) if x)
             texts.append(self._say(c, "confirm_address", address=whole))
+            if a["landmark"] is None:
+                texts.append(self._say(c, "add_landmark"))
         if d.get("prepaid"):
             texts.append(self._say(c, "confirm_prepaid"))
         if d.get("day") and d.get("slot"):

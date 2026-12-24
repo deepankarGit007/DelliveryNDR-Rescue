@@ -119,6 +119,13 @@ NOT_REFUSING = words(
     r"(?:don't|dont|do not|not|never) (?:cancel|return|refuse)\w*(?: it)?|(?:cancel|return|wapas) (?:mat|nahi)(?: \w+)?"
     r"|(?:didn't|did not|not) refuse\w*(?: it)?", "(?:रद्द|कैंसल|कैंसिल|वापस) (?:मत|नहीं)(?: \\S+)?",
     "ரத்து செய்ய(?:ாதீர்கள்| வேண்டாம்)|கேன்சல் (?:பண்ண வேண்டாம்|செய்யாதீர்கள்)")
+# They do want it: someone else refused it, or it was a mistake.
+RELATIVES = r"(?:brother|sister|wife|husband|son|daughter|mother|mom|mum|father|dad|family|guard|watchman|security|neighbou?r|roommate|someone|somebody|bhai|behen|papa|mummy|biwi|pati|maid)"
+STILL_WANTS = words(
+    r"(?:i|we) (?:do |still |really |actually |definitely )*(?:want|need) (?:it|(?:this|the|my|that)(?: (?:order|parcel|package|product|item))?)(?! (?:to be|cancel\w*|return\w*|refund\w*|gone|back|removed|order|parcel|money|amount|\w+ed)\b)"
+    r"|(?:refuse\w*|reject\w*|cancel\w*|return\w*|mana)(?: \w+){0,4} (?:mistake\w*|galti se|accident\w*)|(?:mistake\w*|galti se|accidentally)(?: \w+){0,3} (?:refuse\w*|reject\w*|cancel\w*|return\w*|mana|wapas)"
+    rf"|{RELATIVES}\w*(?: \w+){{0,3}} (?:refuse\w*|reject\w*|mana|return(?:ed)?|sent it back|wapas)",
+    "गलती से (?:\\S+ ){0,2}(?:मना|रद्द|कैंसल|कैंसिल|वापस)|मुझे (?:यह |ये |वो )?चाहिए", "தவறுதலாக|எனக்கு (?:இது |அது )?(?:வேண்டும்|வேணும்)")
 NOT_ORDERED = words(r"(?:never|not|didn't|didnt|did not) (?:order|place)\w*|order (?:hi |to |toh )?" + NOT + r"\b.*|kisne order",
                     "(?:ऑर्डर|आर्डर) (?:ही |तो )?(?:नहीं|नही)", "ஆர்டர் (?:செய்ய|பண்ண)(?:வில்லை|ல)")
 
@@ -318,6 +325,10 @@ def understand(text: str, today: date, city: str = "", expect: str = "") -> Unde
     strong = bool(REFUSE_STRONG.search(kept) or SHORT_REFUSE.fullmatch(kept.strip(" .!?।")))
     weak = bool(REFUSE_WEAK.search(kept))
     u.refuse = strong or (weak and not u.day and not u.slot and not u.address)
+    if u.refuse and STILL_WANTS.search(REFUSE_WEAK.sub(" ", kept)):
+        u.refuse, still_wants = False, True
+    else:
+        still_wants = False
     u.not_ordered = u.refuse and bool(NOT_ORDERED.search(kept))
     online, no_cash = bool(PREPAID.search(plain)) and not NOT_PREPAID.search(plain), bool(NO_CASH.search(plain))
     # "No cash" alone means they need another way to pay; "no cash today, come tomorrow" does not.
@@ -325,7 +336,7 @@ def understand(text: str, today: date, city: str = "", expect: str = "") -> Unde
     u.cash = not u.refuse and not online and not no_cash and bool(CASH.search(plain))
     # "Not tomorrow" names a day only to rule it out, so they want another one.
     other_day = not u.day and mentions_day(plain) and not QUESTION.search(plain)
-    u.wants = not u.refuse and (bool(WANTS.search(kept)) or kept != plain or other_day)
+    u.wants = not u.refuse and (still_wants or bool(WANTS.search(kept)) or kept != plain or other_day)
     if MESSAGES.search(n) and END.search(n) and not NOT_ENDING.search(n) and not (u.day or u.slot or u.address):
         u.stop = True
     if STOP_CALLS.search(n) and u.has_choice:
@@ -448,8 +459,15 @@ def _number(value: str) -> int:
     return int(value) if value.isdigit() else NUM[value]
 
 
+# "Before noon" is the morning, and "before evening" the afternoon.
+BEFORE_NOON = words(r"(?:before|by|till|until) (?:noon|12(?: ?pm| ?noon)?|lunch)|(?:dopah?a?r|12 baje|lunch) (?:se|ke) (?:pehle|pahle|phle)",
+                    "(?:दोपहर|12 बजे|बारह बजे) (?:से|के) (?:पहले|पहिले)", "(?:மதியத்திற்கு|மதியத்துக்கு|12 மணிக்கு) முன்\\S*")
+BEFORE_EVENING = words(r"before evening|shaa?m (?:se|ke) (?:pehle|pahle|phle)", "शाम (?:से|के) (?:पहले|पहिले)", "மாலைக்கு முன்\\S*")
+BARE_HOUR = re.compile(r"\b(?:around|about|after|before|by|at|approx\w*|@)\s+(\d{1,2})(?:[:.]\d\d)?(?:ish)?\b(?!\s*(?:am|pm|a\.m|p\.m|baje|बजे|மணி|o'?clock|st|nd|rd|th|days?|din|hours?|hrs?|ghante|min\w*|dec\w*|jan\w*|[/%-]))")
+
+
 def find_slot(n: str) -> Optional[str]:
-    n = _about_delivery(n)
+    n = BEFORE_EVENING.sub(" afternoon ", BEFORE_NOON.sub(" morning ", _about_delivery(n)))
     found: list[tuple[int, int, object]] = []
     for name, pattern in SLOTS:
         found += [(m.start(), m.end(), name) for m in pattern.finditer(n)]
@@ -458,6 +476,8 @@ def find_slot(n: str) -> Optional[str]:
     if found:
         return None
     if (m := RANGE.search(n)) and not CLOCK.search(n):
+        n = f"{m[1]} baje"
+    elif (m := BARE_HOUR.search(n)) and not CLOCK.search(n):
         n = f"{m[1]} baje"
     if m := CLOCK.search(n):
         hour, half = int(m[1]), (m[2] or m[4]).replace(".", "")

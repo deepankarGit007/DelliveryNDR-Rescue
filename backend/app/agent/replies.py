@@ -114,11 +114,9 @@ TEXT = {
         "en": "Please send your house number and street.", "hinglish": "Ghar ka number aur gali bhej dijiye.",
         "hi": "कृपया मकान नंबर और गली भेजिए।", "ta": "வீட்டு எண் மற்றும் தெருவை அனுப்புங்கள்.",
     },
-    "ask_landmark": {
-        "en": "Which landmark is nearby? If there is none, say \"no landmark\".",
-        "hinglish": "Paas mein kaunsa landmark hai? Agar koi nahi hai to \"landmark nahi\" likhein.",
-        "hi": "पास में कौन सा लैंडमार्क है? अगर कोई नहीं है तो \"लैंडमार्क नहीं\" लिखें।",
-        "ta": "அருகில் என்ன அடையாள இடம் உள்ளது? இல்லை என்றால் \"லேண்ட்மார்க் இல்லை\" என்று எழுதுங்கள்.",
+    "add_landmark": {
+        "en": "You can also send a nearby landmark.", "hinglish": "Aap paas ka landmark bhi bhej sakte hain.",
+        "hi": "आप पास का लैंडमार्क भी भेज सकते हैं।", "ta": "அருகிலுள்ள அடையாள இடத்தையும் அனுப்பலாம்.",
     },
     "ask_pincode": {
         "en": "What is the 6-digit pincode?", "hinglish": "6 digit ka pincode kya hai?",

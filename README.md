@@ -20,7 +20,7 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 | M4 | Write-back and timeline | Done: all five write-backs, and a timeline for each shipment in the ops console |
 | M5 | Ops console | Done: live list with filters, conversation view, takeover, desk changes, metrics |
 | M6 | Safety: PII masking, no promises, STOP | Done: personal details are masked before AI calls and kept out of logs, replies are fixed texts, STOP is obeyed at once |
-| G1 | Eval harness and cost per rescue | Done: 300 of 300 samples pass; the console shows AI cost per rescue (WhatsApp fees not included) |
+| G1 | Eval harness and cost per rescue | Done: 300 of 300 samples pass; the console shows AI cost per rescue (WhatsApp fees not included). On 119 conversations written later with the answers fixed first, the first run gave 55 of 60, then 59 of 59 after fixes (`backend/tests/test_unseen_chats.py`) |
 | G2 | Per-brand config | Done: tone, allowed actions and languages in `backend/app/brands.json`; shown in the ops console |
 | Bonus | Pincode serviceability check | Done, live |
 | Bonus | Replies in Hindi and Tamil script | Done, live |
