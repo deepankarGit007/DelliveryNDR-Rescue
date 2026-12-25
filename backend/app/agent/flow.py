@@ -100,7 +100,8 @@ class Agent:
                 self.store.save(c)
                 return []
             c.reminded = True
-            question = (self._read_back(c) if c.confirming
+            question = (self._check_slot(c)[0] if c.confirming and self._slot_closed(c)
+                        else self._read_back(c) if c.confirming
                         else self._ask_day(c) if c.status == "resolved" else self._opening(c))
             return self._send(c, [self._say(c, "reminder", brand=c.ndr["brand"]) + " " + question], "REMINDER_SENT")
 
@@ -284,6 +285,8 @@ class Agent:
             # "I never ordered it" again, after we asked: they insist, so do not ask a third time.
             insists = u.refuse and "rto" in c.draft
             if insists or (u.yes and not self._changes(c, u)):
+                if self._slot_closed(c):  # the "yes" came hours later
+                    return self._check_slot(c)
                 return await self._write(c, tms)
 
         if u.cash and "prepaid" in c.done:
@@ -338,6 +341,8 @@ class Agent:
             return [self._ask_day(c)] if was_rto else [self._say(c, "ask_change")]
         if c.status == "resolved":
             return [self._say(c, "welcome")] if u.thanks else [] if u.yes else self._unclear(c)
+        if u.yes and not c.confirming and "day" in c.draft and "slot" not in c.draft:
+            return self._check_slot(c)  # we asked for the time of day; keep the day they chose
         if u.wants or (u.yes and c.ndr["reason_code"] != "COD_NOT_READY"):
             c.draft.pop("rto", None)
             c.confirming = False
@@ -369,13 +374,17 @@ class Agent:
         n = c.ndr
         order = {"brand": n["brand"], "item": n["items"][0]["name"] if n["items"] else n["awb"]}
         texts = [] if not u.asks_what else [self._say(c, "about_what", **order)]
+        settled = c.outcome == "rto" or (c.outcome == "reattempt" and bool(c.booked))
         if c.outcome == "rto":
-            return self._join(texts + [self._say(c, "where_returning")])
-        if c.outcome == "reattempt" and c.booked:
-            return self._join(texts + [self._say(c, "where_booked", **self._slot_words(c, c.booked))])
-        if not texts:
-            texts = [self._say(c, "about_where", **order)]
-        return self._join(texts + [self._next_question(c)])
+            texts.append(self._say(c, "where_returning"))
+        elif settled:
+            texts.append(self._say(c, "where_booked", **self._slot_words(c, c.booked)))
+        elif not texts:
+            texts.append(self._say(c, "about_where", **order))
+        if c.confirming or not settled:
+            # Also when a change is waiting for a "yes": they must see again what it would confirm.
+            texts.append(self._next_question(c))
+        return self._join(texts)
 
     def _next_question(self, c: Conversation) -> str:
         """What we still need, for someone who already knows why we are writing."""
@@ -386,7 +395,7 @@ class Agent:
         return self._opening(c)
 
     def _what_is_left(self, c: Conversation) -> list[str]:
-        if c.outcome == "rto":
+        if c.outcome == "rto" and not c.confirming:
             return self._join([self._say(c, "where_returning"), self._say(c, "nothing_left")])
         if c.outcome == "reattempt" and not c.confirming:
             booked = [self._say(c, "where_booked", **self._slot_words(c, c.booked))] if c.booked else []
@@ -492,6 +501,10 @@ class Agent:
     def _next_day(self) -> date:
         now = self.now()
         return next(x for x in open_days(now) if x > now.date())
+
+    def _slot_closed(self, c: Conversation) -> bool:
+        d = c.draft
+        return bool(d.get("day") and d.get("slot")) and d["slot"] not in open_slots(date.fromisoformat(d["day"]), self.now())
 
     def _check_slot(self, c: Conversation) -> list[str]:
         d, now = c.draft, self.now()

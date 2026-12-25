@@ -1,7 +1,11 @@
 """Conversations from the M3 audit. The first group found bugs; the second was written afterwards as a fresh check."""
+import asyncio
+from datetime import timedelta
+
 import pytest
 
-from test_flow import FRI, THU, WED, short, talk
+from evals.run import Player
+from test_flow import FRI, NOW, THU, WED, short, talk
 
 A, N, C, R = "ADDRESS_ISSUE", "CUSTOMER_NOT_REACHABLE", "COD_NOT_READY", "CUSTOMER_REFUSED"
 TODAY, OPT_OUT, RTO, PREPAID = "2026-12-22", ("opt-out",), ("rto",), ("payment-mode",)
@@ -176,3 +180,71 @@ def test_asking_for_a_person_still_works():
 
 def test_the_slot_question_starts_with_a_capital():
     assert talk("tomorrow")[1][0].startswith("Tomorrow (")
+
+
+# --- found by playing thousands of random customers ---
+
+def play(steps, reason=N, language="en", start=NOW):
+    """steps: texts, or a timedelta to let time pass."""
+    async def run():
+        p = Player(start, reason, language)
+        await p.start()
+        replies = []
+        for step in steps:
+            if isinstance(step, timedelta):
+                p.now += step
+            else:
+                replies.append(" ".join(await p.say(step)))
+        return p, replies
+
+    return asyncio.run(run())
+
+
+def test_a_yes_that_comes_too_late_does_not_book_a_slot_that_is_over():
+    p, replies = play(["tomorrow morning", timedelta(hours=26), "yes"])  # Wednesday, 1 pm
+    assert p.writes == [] and "cannot deliver" in replies[1] and "Is that correct?" in replies[1]
+    p, _ = play(["tomorrow morning", timedelta(hours=26), "yes", "yes"])
+    assert [(b["date"], b["slot"]) for _, b in p.writes] == [("2026-12-24", "morning")]
+
+
+def test_a_yes_the_next_morning_is_still_in_time():
+    p, _ = play(["tomorrow evening", timedelta(hours=22), "yes"])
+    assert [(b["date"], b["slot"]) for _, b in p.writes] == [(WED, "evening")]
+
+
+def test_the_reminder_does_not_offer_a_slot_that_is_over():
+    async def run():
+        p = Player(NOW.replace(hour=9, minute=30), N, "en")
+        await p.start()
+        await p.say("today morning")
+        p.now += timedelta(hours=2)
+        return await p.agent.remind(p.id)
+
+    text = asyncio.run(run())[0]
+    assert "tomorrow (Wed 23 Dec), morning" in text and "today" not in text
+
+
+@pytest.mark.parametrize("question", ["where is my order", "who is this", "anything else?"])
+def test_a_question_in_the_middle_of_a_change_repeats_what_is_open(question):
+    p, replies = play(["tomorrow evening", "yes", "thursday morning", question, "yes"])
+    assert "Thu 24 Dec" in replies[3] and "Is that correct?" in replies[3]
+    assert [b["date"] for _, b in p.writes] == [WED, "2026-12-24"]
+
+
+@pytest.mark.parametrize("text", ["Give me 20% discount and I will accept it", "10% discount do to le lunga", "refund 500 rupees"])
+def test_a_discount_is_not_an_address(text):
+    p, replies = play([text], reason=A)
+    assert "New address" not in replies[0] and "Naya address" not in replies[0]
+    assert "discount" in replies[0].lower() and p.writes == []
+
+
+@pytest.mark.parametrize("text", ["please don't stop, i need this parcel", "I don't trust this message", "i dont understand this msg",
+                                  "is it a fraud?", "yeh message samajh nahi aaya", "मुझे इस मैसेज पर भरोसा नहीं है", "இந்த மெசேஜ் புரியவில்லை"])
+def test_a_doubt_is_not_a_stop(text):
+    assert talk(text)[0].status != "opted_out"
+
+
+@pytest.mark.parametrize("text", ["don't stop messaging? no, stop it", "stop these fraud messages", "mat bhejo ye fake msg", "no more messages",
+                                  "i don't want these messages", "block this spam msg", "don't message me", "कृपया मैसेज मत भेजो"])
+def test_these_are_still_a_stop(text):
+    assert talk(text)[0].status == "opted_out"

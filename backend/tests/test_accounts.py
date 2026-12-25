@@ -45,3 +45,12 @@ def test_many_chats_at_once_book_once_each():
     tms.faults.extend(["lost", None, None, "lost_500"] * 2)
     play({"busy": tms}, [[("busy", f"AWB{i}", ["tomorrow evening", "yes", "yes"]) for i in range(8)]])
     assert sorted(path for path, _ in tms.applied) == sorted(f"/v1/shipments/AWB{i}/reattempt" for i in range(8))
+
+
+def test_a_chat_with_our_own_key_goes_on_after_a_restart():
+    from app.connections import Connections
+    from app.store import Conversation
+
+    after_restart = Connections(lambda key: key, "own")
+    mine, theirs = (Conversation(ndr={}, language="en", source="eval", account=a) for a in ("", "abc"))
+    assert after_restart.of(mine) == "own" and after_restart.of(theirs) is None

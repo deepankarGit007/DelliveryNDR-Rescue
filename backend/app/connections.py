@@ -11,7 +11,7 @@ class Connections:
     def __init__(self, make_tms: Callable[[str], TMSClient], own_key: str = ""):
         self._make_tms = make_tms
         self._clients: dict[str, TMSClient] = {}
-        # Keys sent to the eval hooks stay in memory only, so those
+        # Other people's keys, sent to the eval hooks, stay in memory only, so those
         # conversations cannot continue after a restart.
         self._key_of: dict[str, str] = {}
         self.own = self.client(own_key) if own_key else None
@@ -25,7 +25,7 @@ class Connections:
         self._key_of[c.id] = key
 
     def of(self, c: Conversation) -> Optional[TMSClient]:
-        if c.source == "eval":
+        if c.source == "eval" and c.account:  # without an account it is a chat with our own key
             key = self._key_of.get(c.id)
             return self._clients[key] if key else None
         return self.own

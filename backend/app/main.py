@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -60,7 +61,10 @@ def create_app(settings: Optional[Settings] = None, agent: Optional[Agent] = Non
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except UnicodeEncodeError:  # half an emoji, or a TMS key with letters no key can have
+            response = JSONResponse({"detail": "The text has characters that cannot be read"}, 400)
         if not request.url.path.startswith("/docs"):
             response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
         response.headers["Referrer-Policy"] = "no-referrer"  # chat links must not leak to the payment site

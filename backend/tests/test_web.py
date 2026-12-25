@@ -9,6 +9,7 @@ from app.ledger import WriteLedger
 from app.main import create_app
 from app.store import Store
 from app.tms import TMSClient
+from test_ops import Desk
 from fake_tms import FakeTMS
 from test_flow import NOW
 
@@ -90,3 +91,14 @@ def test_app_starts_and_stops_its_worker():
 def test_the_start_page_leads_to_the_console():
     page = (Path(__file__).parent.parent / "app/static/index.html").read_text(encoding="utf-8")
     assert 'href="/ops"' in page and "README" in page and page.count('target="_blank" rel="noopener"') == 2
+
+
+def test_half_an_emoji_is_not_a_server_error():
+    d = Desk()
+    cid = d.chat()
+    json_header = {"content-type": "application/json"}
+    reply = d.web.post(f"/api/chat/{cid}/messages", content=b'{"text": "tomorrow evening \\ud83d"}', headers=json_header)
+    assert reply.status_code == 400 and "cannot be read" in reply.json()["detail"]
+    assert d.web.post("/api/ops/login", content=b'{"username": "\\ud83d"}', headers=json_header).status_code == 400
+    awb = d.see(cid)["awb"]
+    assert d.web.post("/api/eval/conversations", json={"awb": awb, "tms_api_key": "ключ"}).status_code == 400
