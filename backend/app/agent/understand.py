@@ -156,7 +156,7 @@ NO_BOT = words(
 ASKS_WHAT = words(
     r"who (?:is|are|r) (?:this|you|u|these)|what(?:'s| is)? (?:this|it)(?: (?:about|for|regarding))?|regarding what|why (?:are you|r u|do you|this) (?:\w+ )?(?:messag\w*|text\w*|contact\w*|msg)"
     r"|(?:aap|tum|ye|yeh|yh) (?:log )?(?:kaun|kon)(?: \w+)?|(?:ye|yeh|yh) (?:message |msg )?(?:kya|kis\w*)(?: \w+){0,3}|kis ?(?:chiz|cheez|baare|bare|liye|bare)(?: \w+){0,4}|kya hai (?:ye|yeh|yh)"
-    r"|(?:kaun|kon) (?:ho|hai|bol)\w*(?: \w+)?|which (?:order|parcel|product)|(?:kaun|kon)s[ai] (?:order|parcel|saman)|are you (?:a )?(?:bot|robot|real)|genuine|is this (?:a )?(?:scam|fraud|real|genuine)",
+    r"|(?:kaun|kon) (?:ho|hai|bol)\w*(?: \w+)?|which (?:order|parcel|product)|(?:kaun|kon)s[ai] (?:order|parcel|saman)|(?:are|r) (?:you|u) (?:an? )?(?:real |actual )?(?:bot|robot|real|human|person|machine|ai)|(?:aap|tum) (?:bot|robot|insaan|human|machine) (?:ho|hai|hain)|genuine|is this (?:a )?(?:scam|fraud|real|genuine)",
     "(?:आप|तुम|यह|ये) (?:लोग )?(?:कौन|क्या|किस)(?: \\S+){0,3}|किस (?:बारे|चीज|लिए)(?: \\S+){0,3}|कौन सा (?:ऑर्डर|पार्सल)", "நீங்கள் யார்|யார் நீங்கள்|இது என்ன|எதைப் பற்றி|என்ன ஆர்டர்|எந்த ஆர்டர்")
 ASKS_WHERE = words(
     r"where(?:'s| is)? (?:my|the) (?:order|parcel|package|delivery|product|item)|(?:order|parcel|saman|delivery)(?: \w+){0,2} (?:kahan|kaha|kidhar)(?: \w+)?|(?:kahan|kaha|kidhar) (?:hai|h) (?:mera|order|parcel)"
@@ -347,7 +347,8 @@ def understand(text: str, today: date, city: str = "", expect: str = "") -> Unde
     u.asks_next, u.link_trouble = bool(ASKS_NEXT.search(plain)), bool(LINK_TROUBLE.search(plain))
     if u.asks_what:
         u.abuse = False  # "is this a scam?" is a fair question
-    u.human, u.received = bool(HUMAN.search(DID_NOT_CALL.sub(" ", plain)) or NO_BOT.search(plain)), bool(RECEIVED.search(plain))
+    asked_us = ASKS_WHAT.sub(" ", DID_NOT_CALL.sub(" ", plain))  # "are you a human?" does not ask for one
+    u.human, u.received = bool(HUMAN.search(asked_us) or NO_BOT.search(asked_us)), bool(RECEIVED.search(plain))
     said = NOT_NO.sub(" ", plain)
     u.no = bool(NO.search(said) or SHORT_NO.fullmatch(said))
     u.yes = not u.no and (bool(YES.search(said)) or bool(SHORT_YES.fullmatch(said)) or bool(YES_EMOJI.search(text)) or said != plain)

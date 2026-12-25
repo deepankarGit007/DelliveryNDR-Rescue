@@ -475,7 +475,7 @@ class Agent:
                 return [self._say(c, f"ask_{part}")]
         # The read-back invites a landmark instead of asking for one first: a "yes" is then enough.
         a.setdefault("landmark", None)
-        c.asked = "address" if a["landmark"] is None else ""
+        c.asked = ""
         return None
 
     async def _pincode_problem(self, pincode: str, tms: TMSClient) -> Optional[str]:
@@ -617,11 +617,13 @@ class Agent:
     def _ask_slot(self, c: Conversation, day: date) -> str:
         now = self.now()
         c.asked = "day"
-        return self._say(c, "ask_slot", day=day_text(day, now.date(), c.language),
+        text = self._say(c, "ask_slot", day=day_text(day, now.date(), c.language),
                          slots=", ".join(slot_text(s, c.language) for s in open_slots(day, now)))
+        return text[0].upper() + text[1:]
 
     def _confirm(self, c: Conversation) -> list[str]:
-        c.confirming, c.asked = True, ""
+        invited = "address" in c.draft and c.draft["address"]["landmark"] is None
+        c.confirming, c.asked = True, "address" if invited else ""  # so that "near city mall" is understood
         return [self._read_back(c)]
 
     def _read_back(self, c: Conversation) -> str:

@@ -154,3 +154,25 @@ def test_asking_what_is_left(text, language):
 def test_words_that_only_look_like_that_question():
     assert "baaki" not in talk("aur kuch din baad", language="hinglish")[1][0]
     assert "again" not in talk("i will pay online", "yes", "link not working i will pay cash", reason="COD_NOT_READY")[1][2]
+
+
+@pytest.mark.parametrize("text, landmark", [("near city mall", "city mall"), ("opposite HDFC bank", "HDFC bank"),
+                                            ("mall ke paas", "mall"), ("பள்ளி எதிரில்", "பள்ளி")])
+def test_a_landmark_sent_after_the_read_back_is_saved(text, landmark):
+    p, replies = talk("flat 12, Rose Garden, Hill Road, 400021", text, "yes", reason=A)
+    assert landmark in replies[1] and p.writes[0][1]["landmark"] == landmark
+
+
+@pytest.mark.parametrize("text", ["are you a human?", "are you a real person", "r u a bot", "aap insaan ho ya bot"])
+def test_an_honest_answer_about_being_a_bot(text):
+    p, replies = talk(text)
+    assert ("automated assistant" in replies[0]) and p.status == "open"
+
+
+def test_asking_for_a_person_still_works():
+    for text in ("i want to talk to a human", "are you a bot? let me talk to a person"):
+        assert talk(text)[0].status == "handoff"
+
+
+def test_the_slot_question_starts_with_a_capital():
+    assert talk("tomorrow")[1][0].startswith("Tomorrow (")
