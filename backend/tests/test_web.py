@@ -1,3 +1,4 @@
+from pathlib import Path
 import asyncio
 
 from fastapi.testclient import TestClient
@@ -84,3 +85,8 @@ def test_app_starts_and_stops_its_worker():
 
     with web:
         assert web.portal.call(wait)
+
+
+def test_the_start_page_leads_to_the_console():
+    page = (Path(__file__).parent.parent / "app/static/index.html").read_text(encoding="utf-8")
+    assert 'href="/ops"' in page and "README" in page

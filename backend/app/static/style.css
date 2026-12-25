@@ -21,6 +21,8 @@ button:disabled { opacity: .5; cursor: default; }
 .start { max-width: 480px; margin: 0 auto; padding: 48px 20px; }
 .start h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.2; }
 .start p { margin: 0 0 24px; color: var(--muted); }
+.start .more { margin: 28px 0 0; }
+.start .more a { color: var(--brand); }
 .start form { display: grid; gap: 18px; }
 .start label { display: grid; gap: 6px; font-weight: 600; }
 .start select { min-height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-weight: 400; }
