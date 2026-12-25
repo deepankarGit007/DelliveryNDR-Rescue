@@ -26,7 +26,7 @@ from live_check import settings  # noqa: E402
 
 ADDRESS = "Flat 302, Shanti Apartments, near SBI ATM, pincode 40002"
 CASES = [
-    ("CUSTOMER_NOT_REACHABLE", "hinglish", ["kal shaam ko bhej do bhaiya", "haan"],
+    ("CUSTOMER_NOT_REACHABLE", "hinglish", ["{day} shaam ko bhej do bhaiya", "haan"],
      lambda s, day: s.next_attempt and (s.next_attempt.date, s.next_attempt.slot.value) == (day, "evening")),
     ("ADDRESS_ISSUE", "en", [ADDRESS, "Sorry, it is 400021", "Yes, correct"],
      lambda s, day: (s.address.line1, s.address.pincode) == ("Flat 302, Shanti Apartments", "400021")),
@@ -51,9 +51,9 @@ async def main() -> int:
     logging.disable(logging.WARNING)
     env = settings()
     url, key = env["TMS_BASE_URL"], env["TMS_API_KEY"]
-    day = datetime.now(IST).date() + timedelta(days=1)
-    if day.weekday() == 6:
-        raise SystemExit("Tomorrow is a Sunday, so \"kal\" cannot be booked. Run this on another day.")
+    day, said = datetime.now(IST).date() + timedelta(days=1), "kal"
+    if day.weekday() == 6:  # no deliveries on Sunday
+        day, said = day + timedelta(days=1), "monday"
     if len(sys.argv) > 1:
         app_at = {"base_url": sys.argv[1].rstrip("/")}
     else:
@@ -73,7 +73,7 @@ async def main() -> int:
             print(f"\n{reason} ({language})")
             for m in chat["messages"]:
                 print("  Bot:     ", m["text"])
-            for turn in turns:
+            for turn in (t.replace("{day}", said) for t in turns):
                 print("  Customer:", turn)
                 reply = await http.post(f"/api/eval/conversations/{chat['conversation_id']}/messages", json={"text": turn})
                 reply.raise_for_status()
