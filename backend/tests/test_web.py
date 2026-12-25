@@ -89,4 +89,4 @@ def test_app_starts_and_stops_its_worker():
 
 def test_the_start_page_leads_to_the_console():
     page = (Path(__file__).parent.parent / "app/static/index.html").read_text(encoding="utf-8")
-    assert 'href="/ops"' in page and "README" in page
+    assert 'href="/ops"' in page and "README" in page and page.count('target="_blank" rel="noopener"') == 2
