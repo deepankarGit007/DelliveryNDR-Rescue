@@ -24,7 +24,7 @@ An AI agent that contacts customers after a failed cash-on-delivery attempt (an 
 | G2 | Per-brand config | Done: tone, allowed actions and languages in `backend/app/brands.json`; shown in the ops console |
 | Bonus | Pincode serviceability check | Done, live |
 | Bonus | Replies in Hindi and Tamil script | Done, live |
-| Bonus | Outbound voice call | Not started |
+| Bonus | Outbound voice call | Not built: planned only if time allowed, and making the chat reliable came first |
 
 ## Setup
 
@@ -41,6 +41,8 @@ python -m uvicorn --factory app.main:create_app   # open http://127.0.0.1:8000
 ```
 
 The start page creates a test NDR and opens the customer's chat. While the app runs it also contacts fresh NDRs in your sandbox between 8 am and 9 pm IST; set `POLL_SECONDS=0` to stop that.
+
+The ops console at `/ops` stays off until you set `OPS_USERNAME` and `OPS_PASSWORD` in `.env`.
 
 Run one worker only; see [ARCHITECTURE.md](ARCHITECTURE.md).
 
